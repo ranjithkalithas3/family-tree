@@ -1,42 +1,169 @@
+
 name: Unzip upload
+
 on:
   push:
     branches: [main]
     paths: ['*.zip']
   workflow_dispatch:
+
 permissions:
   contents: write
   actions: write
+
 jobs:
   unzip:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip, merge and delete zip
+
+      - name: Validate and extract ZIP uploads
         run: |
-          shopt -s nullglob
-          zips=(*.zip)
-          if [ ${#zips[@]} -eq 0 ]; then echo "No zip found"; exit 0; fi
-          for z in "${zips[@]}"; do
-            tmp=$(mktemp -d)
-            unzip -q "$z" -d "$tmp"
-            src="$tmp"
-            # if everything is inside one project folder, use that folder
-            items=("$tmp"/*)
-            if [ ${#items[@]} -eq 1 ] && { [ -d "${items[0]}/src" ] || [ -f "${items[0]}/package.json" ]; }; then
-              src="${items[0]}"
-            fi
-            rm -rf "$src/.git" "$src/.github" "$src/node_modules" "$src/dist" "$src/.env"
-            cp -a "$src"/. ./
-            rm -f -- "$z"
-            rm -rf "$tmp"
-          done
+          python - <<'PY'
+          import os
+          import shutil
+          import stat
+          import tempfile
+          import zipfile
+          from pathlib import Path, PurePosixPath
+
+          zips = sorted(Path(".").glob("*.zip"))
+
+          if not zips:
+              print("No ZIP files found.")
+              raise SystemExit(0)
+
+          blocked = {".git", ".github", "node_modules", "dist"}
+          max_files = 2000
+          max_total = 250 * 1024 * 1024
+          max_single = 50 * 1024 * 1024
+
+          for archive in zips:
+              print(f"Processing {archive.name}")
+
+              with zipfile.ZipFile(archive) as zf:
+                  infos = zf.infolist()
+
+                  if len(infos) > max_files:
+                      raise ValueError("ZIP contains too many entries.")
+
+                  total_size = 0
+                  seen = set()
+
+                  for info in infos:
+                      name = info.filename
+
+                      if not name or "\\" in name or "\x00" in name:
+                          raise ValueError(f"Unsafe ZIP path: {name!r}")
+
+                      path = PurePosixPath(name)
+
+                      if path.is_absolute() or ".." in path.parts:
+                          raise ValueError(f"Unsafe ZIP path: {name}")
+
+                      if path.parts and ":" in path.parts[0]:
+                          raise ValueError(f"Unsafe ZIP path: {name}")
+
+                      if name in seen:
+                          raise ValueError(f"Duplicate ZIP entry: {name}")
+                      seen.add(name)
+
+                      if info.flag_bits & 1:
+                          raise ValueError("Encrypted ZIP files are not allowed.")
+
+                      if info.is_dir():
+                          continue
+
+                      mode = (info.external_attr >> 16) & 0o170000
+                      if mode not in (0, stat.S_IFREG):
+                          raise ValueError(f"Unsupported file type: {name}")
+
+                      if any(
+                          part in blocked or part.startswith(".env")
+                          for part in path.parts
+                      ):
+                          print(f"Skipping protected path: {name}")
+                          continue
+
+                      if info.file_size > max_single:
+                          raise ValueError(f"File too large: {name}")
+
+                      total_size += info.file_size
+                      if total_size > max_total:
+                          raise ValueError("ZIP exceeds total size limit.")
+
+                  with tempfile.TemporaryDirectory() as temp:
+                      temp_path = Path(temp)
+
+                      for info in infos:
+                          if info.is_dir():
+                              continue
+
+                          path = PurePosixPath(info.filename)
+
+                          if any(
+                              part in blocked or part.startswith(".env")
+                              for part in path.parts
+                          ):
+                              continue
+
+                          destination = temp_path.joinpath(*path.parts)
+                          destination.parent.mkdir(
+                              parents=True, exist_ok=True
+                          )
+
+                          with zf.open(info) as source:
+                              with destination.open("wb") as target:
+                                  shutil.copyfileobj(source, target)
+
+                      items = list(temp_path.iterdir())
+                      source_root = temp_path
+
+                      if len(items) == 1 and items[0].is_dir():
+                          candidate = items[0]
+                          if (
+                              (candidate / "src").is_dir()
+                              or (candidate / "package.json").is_file()
+                          ):
+                              source_root = candidate
+
+                      for item in source_root.rglob("*"):
+                          relative = item.relative_to(source_root)
+                          target = Path(".") / relative
+
+                          if item.is_dir():
+                              target.mkdir(parents=True, exist_ok=True)
+                          elif item.is_file():
+                              target.parent.mkdir(
+                                  parents=True, exist_ok=True
+                              )
+                              shutil.copyfile(item, target)
+
+              archive.unlink()
+              print(f"Successfully processed {archive.name}")
+
+          PY
+
+      - name: Commit extracted files
+        id: commit
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
-          git commit -m "Unzip uploaded files"
-          git push
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Unzip uploaded files"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy the new code
+        if: steps.commit.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --ref main
