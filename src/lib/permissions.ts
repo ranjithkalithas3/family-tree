@@ -17,7 +17,9 @@ export function canEditPerson(
   editableIds: Set<string>, role: Role
 ): EditPermission {
   if (role === 'admin' || role === 'super_admin') return 'direct';
-  if (targetId === ownPersonId || editableIds.has(targetId)) return 'direct';
+  // Regular users may propose changes to their own record and immediate family,
+  // but must never update family records directly. Supabase RLS enforces this too.
+  if (targetId === ownPersonId || editableIds.has(targetId)) return 'approval';
   return 'none';
 }
 

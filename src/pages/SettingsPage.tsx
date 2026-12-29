@@ -14,7 +14,7 @@ export default function SettingsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const isSuper = role === 'super_admin';
-  const seesAll = isSuper || role === 'admin';
+  const seesAll = isSuper;
 
   async function load() {
     const { data, error } = await supabase.rpc('list_users');
