@@ -1,6 +1,8 @@
 name: Family Tree Cloud QA
 on:
   workflow_dispatch:
+  push:
+    branches: [qa/dependency-audit]
   pull_request:
     branches: [main]
     paths:
