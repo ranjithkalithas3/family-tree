@@ -3,6 +3,10 @@ import { test, expect } from '@playwright/test';
 // These tests deliberately mock every Supabase HTTP request. The QA workflow
 // uses placeholder credentials and cannot connect to the production project.
 test.beforeEach(async ({ page }) => {
+  page.on('pageerror', error => console.log('[browser pageerror]', error.stack ?? error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') console.log('[browser console error]', message.text());
+  });
   await page.route('**/rest/v1/**', async route => {
     await route.fulfill({
       status: 200,
@@ -78,4 +82,12 @@ test('GEDCOM parser ignores malformed lines and unsupported record types safely'
   const parsed = parseGedcom('not a GEDCOM line\n0 @S1@ SOUR\n1 TITL ignored\n0 @I1@ INDI\n1 NAME Safe /Person/');
   expect(parsed.individuals.size).toBe(1);
   expect(parsed.families.size).toBe(0);
+});
+
+
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus) {
+    console.log('[failed page URL]', page.url());
+    console.log('[failed page body]', (await page.locator('body').innerText()).slice(0, 4000));
+  }
 });
