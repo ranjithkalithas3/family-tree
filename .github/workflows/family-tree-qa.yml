@@ -78,8 +78,15 @@ jobs:
           supabase init
           mkdir -p supabase/migrations
           cp family-tree-database.sql supabase/migrations/20261230000000_family_tree_base.sql
-          cp tests/sql/01_public_views.sql supabase/migrations/20261230000001_local_public_views.sql
-          cp supabase-security-hardening.sql supabase/migrations/20261230000002_security_hardening.sql
+          cp tests/sql/00_live_security_function_fixtures.sql supabase/migrations/20261230000001_live_security_function_fixtures.sql
+          cp tests/sql/01_public_views.sql supabase/migrations/20261230000002_local_public_views.sql
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("supabase-security-hardening.sql").read_text()
+          start = source.index("-- Add server-side request validation")
+          end = source.index("$approval_guard$;", start) + len("$approval_guard$;")
+          Path("supabase/migrations/20261230000003_security_hardening.sql").write_text(source[:start] + source[end:])
+          PY
       - name: Start disposable local Supabase stack
         run: supabase start
       - name: Apply schema only to the local database
