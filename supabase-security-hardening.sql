@@ -197,6 +197,20 @@ BEGIN
   v_replacement := '        if coalesce(req.payload->>''sex'',''U'') not in (''M'',''F'') then';
   v_definition := replace(v_definition,v_marker,v_replacement);
 
+  -- Preserve the selected anchor in a one-parent family when the anchor's sex is unknown.
+  v_marker := '            case when anchor_sex = ''M'' then anchor_id else null end,';
+  IF position(v_marker IN v_definition)=0 THEN
+    RAISE EXCEPTION 'Could not locate child-family anchor assignment in approve_change_request';
+  END IF;
+  v_replacement := '            case when anchor_sex = ''F'' then null else anchor_id end,';
+  v_definition := replace(v_definition,v_marker,v_replacement);
+  v_marker := '            case when anchor_sex = ''F'' then anchor_id else null end,';
+  IF position(v_marker IN v_definition)=0 THEN
+    RAISE EXCEPTION 'Could not locate child-family second anchor assignment in approve_change_request';
+  END IF;
+  v_replacement := '            case when anchor_sex = ''F'' then anchor_id else null end,';
+  v_definition := replace(v_definition,v_marker,v_replacement);
+
   EXECUTE v_definition;
 END;
 $approval_guard$;
