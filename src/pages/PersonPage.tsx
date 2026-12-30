@@ -827,7 +827,7 @@ export default function PersonPage() {
         spouses.length === 0 &&
         children.length === 0 && (
           <div className="card">
-            No family links recorded yet!
+            No family links recorded yet.
           </div>
         )}
     </div>
