@@ -58,3 +58,15 @@ Do not describe the application as fully security-audited based on this smoke su
 ## Second-stage work in progress
 
 A separate GitHub Actions job is being added to initialize a disposable local Supabase stack, apply the repository's database schema and security hardening SQL, and verify RLS, public read views, and function grants. This job uses no hosted Supabase project credentials. Its result will be added after the workflow run completes.
+
+
+## Local Supabase schema verification
+
+- Result: PASS.
+- A disposable local Supabase stack started in GitHub Actions.
+- The repository schema, deployed authorization-function fixtures, local public read views and non-approval hardening SQL were applied locally.
+- PostgreSQL checks confirmed RLS on core tables, anonymous denial for the claimable-person RPC, authenticated access for that RPC, read-only public views, and no table-level raw person/family SELECT grants.
+- The stack was stopped after verification.
+- No hosted Supabase credentials or production database operations were used.
+
+The next workflow stage runs synthetic authentication accounts and permission-boundary integration tests, with explicit cleanup.
