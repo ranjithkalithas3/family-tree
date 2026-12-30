@@ -48,10 +48,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://qa-placeholder.invalid
           VITE_SUPABASE_ANON_KEY: qa-placeholder-key-not-a-real-secret
-        run: |
-          npm run preview -- --host 127.0.0.1 > /tmp/family-tree-vite.log 2>&1 &
-          echo $! > /tmp/family-tree-vite.pid
-          npx playwright test
+        run: npx playwright test
       - name: Upload browser report and evidence
         if: always()
         uses: actions/upload-artifact@v4
