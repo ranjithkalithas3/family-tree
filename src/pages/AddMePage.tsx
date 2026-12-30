@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -11,6 +12,7 @@ export default function AddMePage() {
   const navigate = useNavigate();
 
   const [data, setData] = useState<Data | null>(null);
+  const [claimableIds, setClaimableIds] = useState<Set<string>>(new Set());
   const [existing, setExisting] = useState('');
   const [isNew, setIsNew] = useState(false);
   const [form, setForm] = useState({
@@ -29,9 +31,25 @@ export default function AddMePage() {
   const isAdmin = role === 'admin' || role === 'super_admin';
 
   useEffect(() => {
-    loadAllData()
-      .then(setData)
-      .catch(e => setError(e.message));
+    async function load() {
+      try {
+        const [tree, claimable] = await Promise.all([
+          loadAllData(),
+          supabase.from('public_claimable_persons').select('id'),
+        ]);
+
+        if (claimable.error) throw claimable.error;
+
+        setData(tree);
+        setClaimableIds(
+          new Set((claimable.data ?? []).map(p => p.id))
+        );
+      } catch (e: any) {
+        setError(e.message || 'Unable to load family data');
+      }
+    }
+
+    load();
   }, []);
 
   if (ownPersonId) {
@@ -108,8 +126,8 @@ export default function AddMePage() {
   async function claim() {
     const person = data!.persons.find(p => p.id === existing);
 
-    if (!person) {
-      setError('Please select a person from the list.');
+    if (!person || !claimableIds.has(existing)) {
+      setError('Please select an available person from the list.');
       return;
     }
 
@@ -156,7 +174,7 @@ export default function AddMePage() {
           data={data}
           value={existing}
           onChange={setExisting}
-          filter={p => !p.user_id && p.is_living}
+          filter={p => claimableIds.has(p.id) && p.is_living}
         />
 
         {existing && (
