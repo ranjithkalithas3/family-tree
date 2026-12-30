@@ -12,6 +12,9 @@ export default function AddRelativePage() {
   const navigate = useNavigate();
   const { role } = useAuth();
 
+  const canAddExtendedRelations =
+    role === 'admin' || role === 'super_admin';
+
   const [anchor, setAnchor] = useState<Person | null>(null);
   const [relationship, setRelationship] = useState<
     'spouse' | 'child' | 'parent' | 'sibling'
@@ -74,6 +77,17 @@ export default function AddRelativePage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
+    if (
+      !canAddExtendedRelations &&
+      relationship !== 'spouse' &&
+      relationship !== 'child'
+    ) {
+      setError(
+        'Normal users can add only spouses and children. Please link existing parents.'
+      );
+      return;
+    }
+
     setBusy(true);
     setError('');
 
@@ -95,7 +109,7 @@ export default function AddRelativePage() {
       targetType: 'person',
       targetId: null,
       payload,
-      summary: `Add ${relationship} of ${anchor!.given_name} ${anchor!.surname}: ${form.given_name} ${form.surname}`,
+      summary: `Add ${relationship} of ${anchor.given_name} ${anchor.surname}: ${form.given_name} ${form.surname}`,
     });
 
     if (submitError) {
@@ -104,21 +118,21 @@ export default function AddRelativePage() {
       return;
     }
 
-    // Admin requests are automatically approved.
     if (role === 'admin' || role === 'super_admin') {
       const { data: userData } = await supabase.auth.getUser();
 
       const userId = userData.user?.id;
 
       if (userId) {
-        const { data: latest, error: requestError } = await supabase
-          .from('change_requests')
-          .select('id')
-          .eq('requested_by', userId)
-          .eq('status', 'pending')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .single();
+        const { data: latest, error: requestError } =
+          await supabase
+            .from('change_requests')
+            .select('id')
+            .eq('requested_by', userId)
+            .eq('status', 'pending')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .single();
 
         if (requestError) {
           setError(requestError.message);
@@ -127,9 +141,8 @@ export default function AddRelativePage() {
         }
 
         if (latest) {
-          const { error: approvalError } = await approveRequest(
-            latest.id
-          );
+          const { error: approvalError } =
+            await approveRequest(latest.id);
 
           if (approvalError) {
             setError(approvalError.message);
@@ -175,8 +188,13 @@ export default function AddRelativePage() {
           >
             <option value="spouse">Spouse</option>
             <option value="child">Child</option>
-            <option value="parent">Parent</option>
-            <option value="sibling">Sibling</option>
+
+            {canAddExtendedRelations && (
+              <>
+                <option value="parent">Parent</option>
+                <option value="sibling">Sibling</option>
+              </>
+            )}
           </select>
 
           <label>Given name *</label>
