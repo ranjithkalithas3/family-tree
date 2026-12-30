@@ -45,7 +45,7 @@ export default function AddRelativePage() {
           return;
         }
 
-        setAnchor(data as Person);
+        setAnchor(data as unknown as Person);
       });
   }, [anchorId]);
 
@@ -95,7 +95,7 @@ export default function AddRelativePage() {
       targetType: 'person',
       targetId: null,
       payload,
-      summary: `Add ${relationship} of ${anchor.given_name} ${anchor.surname}: ${form.given_name} ${form.surname}`,
+      summary: `Add ${relationship} of ${anchor!.given_name} ${anchor!.surname}: ${form.given_name} ${form.surname}`,
     });
 
     if (submitError) {
