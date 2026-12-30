@@ -1,7 +1,6 @@
 
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
 import { loadAllData, submitChangeRequest, approveRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import PersonSelect, { Data, fullName } from '../components/PersonSelect';
@@ -65,22 +64,6 @@ export default function AddMePage() {
     navigate('/link-parents');
   }
 
-  async function approveLatestRequest(): Promise<any> {
-    const { data: latest, error: requestError } = await supabase
-      .from('change_requests')
-      .select('id')
-      .eq('requested_by', user!.id)
-      .eq('status', 'pending')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single();
-
-    if (requestError) return requestError;
-
-    const { error: approvalError } = await approveRequest(latest.id);
-    return approvalError;
-  }
-
   async function submitRequest(params: {
     operation: 'claim' | 'create';
     targetId: string | null;
@@ -90,7 +73,7 @@ export default function AddMePage() {
     setBusy(true);
     setError('');
 
-    const { error: submitError } = await submitChangeRequest({
+    const { data: requestData, error: submitError } = await submitChangeRequest({
       operation: params.operation,
       targetType: 'person',
       targetId: params.targetId,
@@ -105,7 +88,13 @@ export default function AddMePage() {
     }
 
     if (isAdmin) {
-      const approvalError = await approveLatestRequest();
+      if (!requestData?.id) {
+        setError('The request was submitted, but its ID could not be retrieved. Please ask an administrator to review it.');
+        setBusy(false);
+        return;
+      }
+
+      const { error: approvalError } = await approveRequest(requestData.id);
 
       if (approvalError) {
         setError(approvalError.message);
