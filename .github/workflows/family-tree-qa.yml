@@ -69,6 +69,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install application dependencies
+        run: npm ci
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v3
         with:
@@ -98,6 +104,24 @@ jobs:
       - name: Verify local schema and security grants
         run: |
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f tests/sql/02_verify_schema.sql
+      - name: Export local-only Supabase test credentials
+        run: |
+          supabase status --env \
+            --override-name API_URL=SUPABASE_URL \
+            --override-name ANON_KEY=SUPABASE_ANON_KEY \
+            --override-name SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY >> "$GITHUB_ENV"
+      - name: Run authentication, permission and cleanup integration tests
+        run: node tests/integration/supabase-security.test.mjs
       - name: Stop disposable Supabase stack
         if: always()
         run: supabase stop --no-backup
+      - name: Upload database security report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-tree-database-security-report-${{ github.run_number }}
+          path: |
+            test-results/supabase-security-results.json
+            test-results/SUPABASE_SECURITY_TEST_REPORT.md
+          if-no-files-found: warn
+          retention-days: 14
