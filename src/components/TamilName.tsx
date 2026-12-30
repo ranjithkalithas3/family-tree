@@ -70,8 +70,6 @@ export default function TamilName({ person }: { person: Person }) {
     person.surname,
   ]);
 
-  if (!session) return null;
-
   async function save() {
     if (!canEdit || busy) return;
 
