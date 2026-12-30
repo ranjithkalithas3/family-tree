@@ -1,72 +1,107 @@
-# Family Tree Complete Test Report
+# Family Tree — Cloud QA and Security Test Report
 
-## Current audit stage
+## Latest execution
 
-**Result: PASS — initial cloud browser smoke suite.**
+<badge>PASS</badge> GitHub Actions run [#20 — Family Tree Cloud QA](https://github.com/ranjithkalithas3/family-tree/actions/runs/52725084554)
 
-Workflow: [Family Tree Cloud QA — run #1](https://github.com/ranjithkalithas3/family-tree/actions/runs/52721045810)
+- Overall workflow: **SUCCESS**
+- Browser smoke tests: **8 passed, 0 failed**
+- Local Supabase permission/security integration tests: **27 passed, 0 failed**
+- Cleanup: **PASS**
+- Production database access: **none**
+- Production records/users changed: **none**
 
-## Execution summary
+## Browser coverage
 
-- Browser projects: Chromium desktop and Pixel 7 mobile emulation.
-- Tests executed: 8
-- Passed: 8
-- Failed: 0
-- Blocked: 0 in this smoke suite.
-- TypeScript and Vite production build: passed.
-- Artifact: `family-tree-qa-report-1` (HTML report, screenshots/traces if generated, and test output).
-- Test data created: none.
-- Cleanup required: none.
-
-## Test coverage completed
+Playwright ran Chromium in desktop and Pixel 7 mobile emulation.
 
 | Test | Desktop | Mobile |
 |---|---:|---:|
-| Public family tree route loads without authentication | PASS | PASS |
-| Login page exposes email and password controls | PASS | PASS |
-| Public page has no horizontal viewport overflow | PASS | PASS |
-| Unknown routes safely return to public tree | PASS | PASS |
+| Public tree route renders | PASS | PASS |
+| Login form renders | PASS | PASS |
+| No horizontal viewport overflow | PASS | PASS |
+| Unknown route fallback | PASS | PASS |
 
-## Safety verification
+## Database and permission coverage
 
-- Workflow uses placeholder Supabase URL and key.
-- All Supabase REST and Auth HTTP calls are intercepted and mocked by Playwright.
-- No production Supabase URL, anon key, service-role key or database credentials are provided to this workflow.
-- No authentication accounts, persons, families, relationships or storage objects were created.
-- No production database was accessed or modified.
+The GitHub Actions runner started a disposable, unlinked local Supabase stack. It applied the repository's database schema, the local public-view fixtures, snapshots of authorization-sensitive deployed functions, and the hardening SQL excluding the already-applied approval-function patch.
 
-## Not yet tested — full audit still required
+The integration suite created six synthetic Auth accounts (three normal users plus Admin, Super Admin and one additional linked-user account) and a synthetic family graph. The test suite checked:
 
-These are explicitly **NOT TESTED**, not passed:
+1. Anonymous access to public person views.
+2. Private person fields are not exposed through public views.
+3. Anonymous access to raw persons table is denied.
+4. Normal users cannot read private person columns.
+5. Public views reject writes.
+6. Anonymous users cannot execute the claimable-person RPC.
+7. Editable IDs are limited to own record and immediate eligible family.
+8. Unclaimed parent edit-form access works without exposing private notes.
+9. Sibling edit-form access is denied.
+10. Account-linked parent edit-form access is denied.
+11. Own person update works.
+12. Unclaimed parent update works.
+13. Unclaimed spouse and child updates work.
+14. Sibling and grandchild updates are denied.
+15. Account-linked parent update is denied.
+16. Tamil-name update for an eligible parent works.
+17. Tamil-name update for a sibling is denied.
+18. Existing-parent linking works.
+19. Normal-user parent creation through the RPC is denied.
+20. Direct creation of an unlinked person by a normal user is denied.
+21. Normal users cannot approve their own requests.
+22. Admin approval of a valid spouse request works.
+23. Admin approval of a valid child request works.
+24. Normal users cannot promote users.
+25. Admin cannot promote users.
+26. Super Admin can promote a user to Admin.
+27. Cleanup removes test-created records and accounts.
 
-- Real sign-up, sign-in, sign-out and password reset against Supabase Auth.
-- Normal-user, Admin and Super Admin authorization.
-- Parent linking, spouse/child creation and edit ownership rules.
-- Direct REST/RPC authorization bypass attempts.
-- RLS policies, SQL grants, SECURITY DEFINER functions and search_path safety.
-- Storage upload/download permissions.
-- Database mutation and cleanup verification using disposable mock records.
-- Full CRUD and family-tree relationship scenarios.
+**Result: 27/27 passed.**
 
-## Next stage
+## Cleanup verification
 
-A complete database and permission audit requires an isolated Supabase environment. The next implementation stage should start a disposable local Supabase stack inside GitHub Actions, apply the repository schema and hardening SQL, create synthetic test accounts and family records, run API/RLS plus Playwright tests, and clean up only the current run's data. Production must remain inaccessible throughout.
+- Test-created family relationships were removed.
+- Test-created person records were removed.
+- Test-created change requests and role records were removed.
+- Test Auth accounts were deleted.
+- Cleanup verification passed.
+- Disposable local Supabase stack was stopped.
+- No mock data was written to the hosted production project.
 
-Do not describe the application as fully security-audited based on this smoke suite alone.
+## Artifacts
 
+- [Database security report and JSON results](https://github.com/ranjithkalithas3/family-tree/actions/runs/52725084554)
+- [Browser report, screenshots and traces](https://github.com/ranjithkalithas3/family-tree/actions/runs/52725084554)
 
-## Second-stage work in progress
+Download the artifacts from the run's **Artifacts** section:
+- `family-tree-database-security-report-20`
+- `family-tree-browser-report-20`
 
-A separate GitHub Actions job is being added to initialize a disposable local Supabase stack, apply the repository's database schema and security hardening SQL, and verify RLS, public read views, and function grants. This job uses no hosted Supabase project credentials. Its result will be added after the workflow run completes.
+## Scope limitations — not yet tested
 
+This is a meaningful automated permission and schema test, but it is not yet a complete audit of every application feature.
 
-## Local Supabase schema verification
+Not yet covered:
+- Full UI end-to-end registration/login/password-reset flows against real Supabase Auth.
+- Every app page and all form validation scenarios.
+- Photo upload, replacement, download and storage ownership.
+- GEDCOM import/export with malicious and malformed files.
+- Search, Tamil name UI, family-tree navigation and all responsive interactions.
+- Firefox and WebKit.
+- Exhaustive review of every SECURITY DEFINER function and every RLS policy.
+- Load, performance and concurrency testing.
 
-- Result: PASS.
-- A disposable local Supabase stack started in GitHub Actions.
-- The repository schema, deployed authorization-function fixtures, local public read views and non-approval hardening SQL were applied locally.
-- PostgreSQL checks confirmed RLS on core tables, anonymous denial for the claimable-person RPC, authenticated access for that RPC, read-only public views, and no table-level raw person/family SELECT grants.
-- The stack was stopped after verification.
-- No hosted Supabase credentials or production database operations were used.
+Do not treat the current result as proof that every feature or every security boundary is defect-free.
 
-The next workflow stage runs synthetic authentication accounts and permission-boundary integration tests, with explicit cleanup.
+## Environment safety
+
+The database test job:
+- Initializes a fresh local Supabase project inside the GitHub-hosted runner.
+- Does not link the CLI to the production project.
+- Uses only local Supabase URL and generated local keys.
+- Stops the local stack after each run.
+- Does not deploy, merge, or change production schema.
+
+## Recommended next stage
+
+Continue with broader UI workflows, storage security, malformed GEDCOM import tests, direct RPC parameter tampering, and a function-by-function SECURITY DEFINER review. Keep the same disposable local database and cleanup requirements.
