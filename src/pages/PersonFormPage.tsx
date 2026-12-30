@@ -87,6 +87,7 @@ export default function PersonFormPage() {
     perm === 'approval' || (perm === 'direct' && propose);
 
   const isOwnPerson = person.id === ownPersonId;
+  const isAdmin = role === 'admin' || role === 'super_admin';
 
   if (perm === 'none') {
     return (
@@ -106,15 +107,15 @@ export default function PersonFormPage() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
 
-    if (!person) return;
+    if (!person || busy) return;
 
     setBusy(true);
     setError('');
 
     let photo_url = person.photo_url;
 
-    // Only admins can upload photos directly.
-    if (photoFile && isDirect) {
+    // Only administrators can upload photos directly.
+    if (photoFile && isDirect && isAdmin) {
       const { url, error: photoError } = await uploadPhoto(
         person.id,
         photoFile
@@ -138,11 +139,15 @@ export default function PersonFormPage() {
       is_living: living,
       death_date: living ? null : form.death_date || null,
       death_place: living ? null : form.death_place || null,
-      photo_url,
     };
 
-    // Notes are included only for admins or the person's own account.
-    if (isDirect || isOwnPerson) {
+    // Only administrators can change photos.
+    if (isAdmin && isDirect) {
+      payload.photo_url = photo_url;
+    }
+
+    // Notes can be changed by administrators or the person's own account.
+    if (isAdmin || isOwnPerson) {
       payload.notes = form.notes || null;
     }
 
@@ -186,16 +191,20 @@ export default function PersonFormPage() {
   }
 
   async function removePhoto() {
-    if (!person || !isDirect) return;
+    if (!person || !isDirect || !isAdmin || busy) return;
 
     if (!(await ask('Remove this photo?', '', 'Remove'))) {
       return;
     }
 
-    const { error: removeError } = await supabase
-      .from('persons')
-      .update({ photo_url: null })
-      .eq('id', person.id);
+    setBusy(true);
+
+    const { error: removeError } = await updatePersonDirect(
+      person.id,
+      { photo_url: null }
+    );
+
+    setBusy(false);
 
     if (removeError) {
       alert(removeError.message);
@@ -206,6 +215,8 @@ export default function PersonFormPage() {
       ...person,
       photo_url: null,
     });
+
+    setPhotoFile(null);
   }
 
   return (
@@ -298,7 +309,7 @@ export default function PersonFormPage() {
             </>
           )}
 
-          {(isDirect || isOwnPerson) && (
+          {(isAdmin || isOwnPerson) && (
             <>
               <label>Notes</label>
               <textarea
@@ -317,7 +328,7 @@ export default function PersonFormPage() {
             style={{ marginBottom: 8 }}
           />
 
-          {isDirect && (
+          {isDirect && isAdmin && (
             <>
               <PhotoCrop onChange={setPhotoFile} />
 
@@ -326,6 +337,7 @@ export default function PersonFormPage() {
                   type="button"
                   className="btn sm secondary"
                   onClick={removePhoto}
+                  disabled={busy}
                 >
                   Remove photo
                 </button>
@@ -333,9 +345,9 @@ export default function PersonFormPage() {
             </>
           )}
 
-          {isApproval && (
+          {!isAdmin && (
             <p>
-              Photo changes require admin assistance.
+              Photo changes require administrator assistance.
             </p>
           )}
         </div>
