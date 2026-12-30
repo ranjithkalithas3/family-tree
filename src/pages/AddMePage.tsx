@@ -5,6 +5,7 @@ import { loadAllData, submitChangeRequest, approveRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import PersonSelect, { Data, fullName } from '../components/PersonSelect';
 import DateInput from '../components/DateInput';
+import { supabase } from '../lib/supabase';
 
 export default function AddMePage() {
   const { user, ownPersonId, role, refreshRole } = useAuth();
@@ -34,14 +35,14 @@ export default function AddMePage() {
       try {
         const [tree, claimable] = await Promise.all([
           loadAllData(),
-          supabase.from('public_claimable_persons').select('id'),
+          supabase.rpc('get_claimable_person_ids'),
         ]);
 
         if (claimable.error) throw claimable.error;
 
         setData(tree);
         setClaimableIds(
-          new Set((claimable.data ?? []).map(p => p.id))
+          new Set((claimable.data ?? []).map((id: string) => id))
         );
       } catch (e: any) {
         setError(e.message || 'Unable to load family data');
