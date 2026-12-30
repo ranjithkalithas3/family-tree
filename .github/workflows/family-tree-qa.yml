@@ -106,10 +106,12 @@ jobs:
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f tests/sql/02_verify_schema.sql
       - name: Export local-only Supabase test credentials
         run: |
-          supabase status -o env \
+          eval "$(supabase status -o env \
             --override-name api.url=SUPABASE_URL \
             --override-name auth.anon_key=SUPABASE_ANON_KEY \
-            --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY >> "$GITHUB_ENV"
+            --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY)"
+          printf 'SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' \
+            "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$SUPABASE_SERVICE_ROLE_KEY" >> "$GITHUB_ENV"
       - name: Run authentication, permission and cleanup integration tests
         run: node tests/integration/supabase-security.test.mjs
       - name: Stop disposable Supabase stack
