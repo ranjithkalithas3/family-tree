@@ -188,6 +188,15 @@ BEGIN
 ' || v_marker;
 
   v_definition := replace(v_definition,v_marker,v_replacement);
+
+  -- A NULL sex must not bypass the binary spouse-role validation.
+  v_marker := '        if req.payload->>''sex'' not in (''M'',''F'') then';
+  IF position(v_marker IN v_definition)=0 THEN
+    RAISE EXCEPTION 'Could not locate spouse sex validation in approve_change_request';
+  END IF;
+  v_replacement := '        if coalesce(req.payload->>''sex'',''U'') not in (''M'',''F'') then';
+  v_definition := replace(v_definition,v_marker,v_replacement);
+
   EXECUTE v_definition;
 END;
 $approval_guard$;
