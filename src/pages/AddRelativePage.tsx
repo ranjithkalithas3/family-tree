@@ -77,6 +77,13 @@ export default function AddRelativePage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
+    const anchorPerson = anchor;
+
+    if (!anchorPerson) {
+      setError('Unable to load the selected person.');
+      return;
+    }
+
     if (
       !canAddExtendedRelations &&
       relationship !== 'spouse' &&
@@ -109,7 +116,7 @@ export default function AddRelativePage() {
       targetType: 'person',
       targetId: null,
       payload,
-      summary: `Add ${relationship} of ${anchor.given_name} ${anchor.surname}: ${form.given_name} ${form.surname}`,
+      summary: `Add ${relationship} of ${anchorPerson.given_name} ${anchorPerson.surname}: ${form.given_name} ${form.surname}`,
     });
 
     if (submitError) {
