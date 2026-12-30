@@ -10,6 +10,8 @@ ON CONFLICT (id) DO UPDATE SET
 -- Supabase permits the postgres role to create policies on storage.objects
 -- through its policy_grants setting. The internal supabase_storage_admin role
 -- is reserved and cannot be granted to postgres.
+DROP POLICY IF EXISTS "Signed-in users upload photos" ON storage.objects;
+DROP POLICY IF EXISTS "Owners and admins replace photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins upload family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins replace family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins delete family photos" ON storage.objects;
