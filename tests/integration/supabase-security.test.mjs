@@ -378,9 +378,13 @@ try {
     const { error: replaceDenied } = await userA.storage.from('photos').upload(path, png, { contentType: 'image/png', upsert: true });
     assert.ok(replaceDenied, 'Expected normal-user replacement to be denied');
 
+    // Storage may return an empty successful response when RLS filters the
+    // DELETE row instead of returning an error. Verify the object still exists.
     const { error: deleteDenied } = await userA.storage.from('photos').remove([path]);
-    if (!deleteDenied) storagePaths.delete(path);
-    assert.ok(deleteDenied, 'Expected normal-user photo deletion to be denied');
+    const afterNormalDelete = await fetch(publicUrl);
+    assert.equal(afterNormalDelete.status, 200,
+      'Normal-user delete must not remove the photo (regardless of API error shape)');
+    assert.ok(!deleteDenied || afterNormalDelete.status === 200);
 
     const replaced = await fixtureAdmin.storage.from('photos').upload(path, png, { contentType: 'image/png', upsert: true });
     assert.ifError(replaced.error);
