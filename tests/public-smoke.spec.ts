@@ -58,7 +58,7 @@ test('GEDCOM parser reads individuals, dates, places and family links', async ()
     '0 @I3@ INDI', '1 NAME Child /Smith/', '1 FAMC @F1@',
     '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I3@', '1 MARR', '2 DATE 2005', '2 PLAC Madurai',
     '0 TRLR'
-  ].join('\\r\\n'));
+  ].join('\r\n'));
   expect(parsed.individuals.size).toBe(3);
   expect(parsed.individuals.get('@I1@')?.givenName).toBe('John');
   expect(parsed.individuals.get('@I1@')?.surname).toBe('Smith');
@@ -69,13 +69,13 @@ test('GEDCOM parser reads individuals, dates, places and family links', async ()
 });
 
 test('GEDCOM parser accepts BOM and flattened records', async () => {
-  const parsed = parseGedcom('\\uFEFF0 HEAD 1 GEDC 2 VERS 5.5.1 0 @I1@ INDI 1 NAME Flat /Record/ 1 SEX M 0 TRLR');
+  const parsed = parseGedcom('\uFEFF0 HEAD 1 GEDC 2 VERS 5.5.1 0 @I1@ INDI 1 NAME Flat /Record/ 1 SEX M 0 TRLR');
   expect(parsed.individuals.size).toBe(1);
   expect(parsed.individuals.get('@I1@')?.givenName).toBe('Flat');
 });
 
 test('GEDCOM parser ignores malformed lines and unsupported record types safely', async () => {
-  const parsed = parseGedcom('not a GEDCOM line\\n0 @S1@ SOUR\\n1 TITL ignored\\n0 @I1@ INDI\\n1 NAME Safe /Person/');
+  const parsed = parseGedcom('not a GEDCOM line\n0 @S1@ SOUR\n1 TITL ignored\n0 @I1@ INDI\n1 NAME Safe /Person/');
   expect(parsed.individuals.size).toBe(1);
   expect(parsed.families.size).toBe(0);
 });
