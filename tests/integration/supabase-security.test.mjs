@@ -147,7 +147,7 @@ try {
   ids.b = await insertPerson({ name: `B-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalB').id });
   ids.father = await insertPerson({ name: `Father-${tag}`, sex: 'M' });
   ids.mother = await insertPerson({ name: `Mother-${tag}`, sex: 'F' });
-  ids.linkedParent = await insertPerson({ name: `LinkedParent-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalD').id });
+  ids.linkedParent = await insertPerson({ name: `LinkedParent-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalC').id });
   ids.spouse = await insertPerson({ name: `Spouse-${tag}`, sex: 'F' });
   ids.child = await insertPerson({ name: `Child-${tag}`, sex: 'U' });
   ids.sibling = await insertPerson({ name: `Sibling-${tag}`, sex: 'U' });
@@ -246,7 +246,7 @@ try {
     assert.ok(error, 'Expected sibling Tamil-name update to be denied');
   });
   await test('Normal user can link existing parents to own profile', async () => {
-    const ownC = await insertPerson({ name: `C-${tag}`, sex: 'F', userId: users.find(x=>x.role==='normalC').id });
+    const ownC = await insertPerson({ name: `C-${tag}`, sex: 'F', userId: users.find(x=>x.role==='normalD').id });
     const { error } = await userC.rpc('link_my_parents', { p_father: ids.father, p_mother: ids.mother });
     assert.ifError(error);
     const { data, error: readError } = await admin.from('family_children').select('child_id').eq('child_id', ownC);
