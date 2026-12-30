@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { submitChangeRequest, approveRequest } from '../lib/api';
 import type { Person } from '../lib/types';
+import { supabase } from '../lib/supabase';
 
 export default function AddRelativePage() {
   const { id: anchorId } = useParams<{ id: string }>();
