@@ -308,7 +308,8 @@ try {
     });
     assert.ifError(error);
     assert.deepEqual(data, { persons_imported: 3, families_imported: 1 });
-    const { data: people, error: peopleError } = await admin.from('persons').select('id,given_name').like('given_name', 'GEDCOM-%'+tag);
+    const expectedNames = ['GEDCOM-Husband-'+tag, 'GEDCOM-Wife-'+tag, 'GEDCOM-Child-'+tag];
+    const { data: people, error: peopleError } = await admin.from('persons').select('id,given_name').in('given_name', expectedNames);
     assert.ifError(peopleError); assert.equal(people.length, 3);
     const child = people.find(p => p.given_name.startsWith('GEDCOM-Child-'));
     const { data: links, error: linksError } = await admin.from('family_children').select('family_id').eq('child_id', child.id);
