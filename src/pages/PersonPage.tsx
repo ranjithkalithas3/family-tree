@@ -51,7 +51,6 @@ export default function PersonPage() {
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
 
-  // Load only safe public person information.
   useEffect(() => {
     if (!id) {
       setLoading(false);
@@ -81,7 +80,7 @@ export default function PersonPage() {
 
         if (cancelled) return;
 
-        setPerson(p as Person);
+        setPerson(p as unknown as Person);
         setData(familyData);
       } catch (error: any) {
         if (!cancelled) {
@@ -266,7 +265,7 @@ export default function PersonPage() {
     const { error } = await supabase.rpc(
       'set_spouse_order',
       {
-        p_person: person.id,
+        p_person: person!.id,
         p_families: ids,
       }
     );
@@ -294,7 +293,7 @@ export default function PersonPage() {
     const { error } = await supabase.rpc(
       'set_child_order',
       {
-        p_person: person.id,
+        p_person: person!.id,
         p_children: ids,
       }
     );
@@ -323,7 +322,7 @@ export default function PersonPage() {
     const { error } = await supabase.rpc(
       'unlink_relative',
       {
-        p_person: person.id,
+        p_person: person!.id,
         p_other: p.id,
       }
     );
@@ -361,7 +360,7 @@ export default function PersonPage() {
 
   async function handleDelete() {
     const m =
-      `Delete "${person.given_name} ${person.surname}"?\n\n` +
+      `Delete "${person!.given_name} ${person!.surname}"?\n\n` +
       `This person is:\n` +
       `- Spouse of ${spouses.length} partner(s)\n` +
       `- Parent of ${children.length} child(ren)\n` +
@@ -372,7 +371,7 @@ export default function PersonPage() {
 
     setBusy(true);
 
-    const { error } = await deletePersonDirect(person.id);
+    const { error } = await deletePersonDirect(person!.id);
 
     setBusy(false);
 
@@ -387,7 +386,7 @@ export default function PersonPage() {
   async function handleProposeDelete() {
     if (
       !confirm(
-        `Propose deletion of "${person.given_name} ${person.surname}"?`
+        `Propose deletion of "${person!.given_name} ${person!.surname}"?`
       )
     ) return;
 
@@ -396,9 +395,9 @@ export default function PersonPage() {
     const { error } = await submitChangeRequest({
       operation: 'delete',
       targetType: 'person',
-      targetId: person.id,
-      payload: { id: person.id },
-      summary: `Delete person: ${person.given_name} ${person.surname}`,
+      targetId: person!.id,
+      payload: { id: person!.id },
+      summary: `Delete person: ${person!.given_name} ${person!.surname}`,
     });
 
     setBusy(false);
