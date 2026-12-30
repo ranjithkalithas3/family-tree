@@ -231,7 +231,6 @@ DROP POLICY IF EXISTS "Owners and admins replace photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins upload family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins replace family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins delete family photos" ON storage.objects;
-DROP POLICY IF EXISTS "Owners and admins read photo rows" ON storage.objects;
 
 CREATE POLICY "Admins upload family photos" ON storage.objects
   FOR INSERT TO authenticated
@@ -244,10 +243,6 @@ CREATE POLICY "Admins replace family photos" ON storage.objects
 
 CREATE POLICY "Admins delete family photos" ON storage.objects
   FOR DELETE TO authenticated
-  USING (bucket_id='photos' AND public.is_admin());
-
-CREATE POLICY "Admins read photo rows" ON storage.objects
-  FOR SELECT TO authenticated
   USING (bucket_id='photos' AND public.is_admin());
 
 -- Pin the search path on the remaining SECURITY DEFINER functions that
