@@ -133,7 +133,7 @@ async function cleanup() {
 
 let ids = {};
 try {
-  const roles = ['normalA','normalB','normalC','admin','super'];
+  const roles = ['normalA','normalB','normalC','normalD','admin','super'];
   for (const role of roles) await createAccount(role);
   const roleRows = users.map(u => ({
     user_id: u.id,
@@ -147,7 +147,7 @@ try {
   ids.b = await insertPerson({ name: `B-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalB').id });
   ids.father = await insertPerson({ name: `Father-${tag}`, sex: 'M' });
   ids.mother = await insertPerson({ name: `Mother-${tag}`, sex: 'F' });
-  ids.linkedParent = await insertPerson({ name: `LinkedParent-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalB').id });
+  ids.linkedParent = await insertPerson({ name: `LinkedParent-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalD').id });
   ids.spouse = await insertPerson({ name: `Spouse-${tag}`, sex: 'F' });
   ids.child = await insertPerson({ name: `Child-${tag}`, sex: 'U' });
   ids.sibling = await insertPerson({ name: `Sibling-${tag}`, sex: 'U' });
@@ -160,7 +160,7 @@ try {
 
   const userA = await signIn('normalA');
   const userB = await signIn('normalB');
-  const userC = await signIn('normalC');
+  const userC = await signIn('normalD');
   const adminUser = fixtureAdmin;
   const superUser = await signIn('super');
 
@@ -285,7 +285,7 @@ try {
     assert.ok(error, 'Expected admin role change to be denied');
   });
   await test('Super Admin can promote a user to Admin', async () => {
-    const { error } = await superUser.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalC').id, p_role: 'admin' });
+    const { error } = await superUser.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalD').id, p_role: 'admin' });
     assert.ifError(error);
   });
 } catch (e) {
