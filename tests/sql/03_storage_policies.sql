@@ -7,7 +7,7 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit=EXCLUDED.file_size_limit,
   allowed_mime_types=EXCLUDED.allowed_mime_types;
 
-ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+SET ROLE supabase_storage_admin;
 DROP POLICY IF EXISTS "Admins upload family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins replace family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins delete family photos" ON storage.objects;
@@ -29,3 +29,5 @@ CREATE POLICY "Admins delete family photos" ON storage.objects
 CREATE POLICY "Owners and admins read photo rows" ON storage.objects
   FOR SELECT TO authenticated
   USING (bucket_id='photos' AND (owner=auth.uid() OR public.is_admin()));
+
+RESET ROLE;
