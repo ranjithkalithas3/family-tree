@@ -1,5 +1,6 @@
--- Read-only snapshot of deployed approval security functions.
--- Test fixture only: applied to disposable local Supabase, never production.
+-- Read-only snapshots of live authorization-sensitive functions.
+-- Test fixture only: applied only to a disposable local Supabase database.
+-- Never execute this fixture against the hosted production project.
 
 CREATE OR REPLACE FUNCTION public.approve_change_request(request_id uuid)
  RETURNS jsonb
@@ -291,6 +292,66 @@ end;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.create_parent(p_person uuid, p_name text, p_sex text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE new_id UUID;
+BEGIN
+  IF NOT is_admin() THEN RAISE EXCEPTION 'Only admins can make direct family changes'; END IF;
+  IF COALESCE(trim(p_name), '') = '' OR p_sex NOT IN ('M', 'F') THEN RAISE EXCEPTION 'Name is required'; END IF;
+  IF EXISTS (SELECT 1 FROM family_children c JOIN families f ON f.id = c.family_id WHERE c.child_id = p_person
+             AND CASE WHEN p_sex = 'M' THEN f.husband_id ELSE f.wife_id END IS NOT NULL) THEN
+    RAISE EXCEPTION 'That parent is already set';
+  END IF;
+  PERFORM set_config('app.family', 'on', true);
+  INSERT INTO persons (given_name, surname, sex, created_by) VALUES (trim(p_name), '', p_sex, auth.uid()) RETURNING id INTO new_id;
+  PERFORM set_config('app.family', 'off', true);
+  RETURN new_id;
+END $function$
+;
+
+CREATE OR REPLACE FUNCTION public.get_editable_person_ids()
+ RETURNS uuid[]
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+  with me as (select id from public.persons where user_id=auth.uid() limit 1),
+  related as (
+    select id from me
+    union select f.husband_id from public.families f join me on f.wife_id=me.id where f.husband_id is not null
+    union select f.wife_id from public.families f join me on f.husband_id=me.id where f.wife_id is not null
+    union select f.husband_id from public.family_children fc join public.families f on f.id=fc.family_id join me on fc.child_id=me.id where f.husband_id is not null
+    union select f.wife_id from public.family_children fc join public.families f on f.id=fc.family_id join me on fc.child_id=me.id where f.wife_id is not null
+    union select fc.child_id from public.family_children fc join public.families f on f.id=fc.family_id join me on me.id in (f.husband_id,f.wife_id)
+  )
+  select coalesce(array_agg(distinct r.id),array[]::uuid[])
+  from related r join public.persons p on p.id=r.id
+  where p.user_id is null or p.user_id=auth.uid();
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.my_family_ids()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+  with me as (select id from public.persons where user_id=auth.uid() limit 1),
+  related as (
+    select f.husband_id id from public.families f join me on f.wife_id=me.id where f.husband_id is not null
+    union select f.wife_id from public.families f join me on f.husband_id=me.id where f.wife_id is not null
+    union select f.husband_id from public.family_children fc join public.families f on f.id=fc.family_id join me on fc.child_id=me.id where f.husband_id is not null
+    union select f.wife_id from public.family_children fc join public.families f on f.id=fc.family_id join me on fc.child_id=me.id where f.wife_id is not null
+    union select fc.child_id from public.family_children fc join public.families f on f.id=fc.family_id join me on me.id in (f.husband_id,f.wife_id)
+  )
+  select distinct r.id from related r join public.persons p on p.id=r.id where r.id is not null;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.requester_can_edit_person(p_requester_id uuid, p_person_id uuid)
  RETURNS boolean
  LANGUAGE sql
@@ -336,6 +397,174 @@ AS $function$
        and p.id in (select id from related)
   );
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.save_family(p_person uuid, p_father uuid, p_mother uuid, p_spouse uuid, p_spouse_name text, p_children jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+declare
+  me public.persons%rowtype;
+  fam uuid;
+  sp uuid := p_spouse;
+  sp_sex text;
+  as_wife boolean;
+  kid jsonb;
+  kid_id uuid;
+  old public.families%rowtype;
+  fa uuid;
+  mo uuid;
+  v_admin boolean;
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  v_admin := public.is_admin();
+  select * into me from public.persons where id=p_person;
+  if not found then raise exception 'Person not found'; end if;
+  if not v_admin and me.user_id is distinct from auth.uid() then
+    raise exception 'You can manage family links only for your own linked person';
+  end if;
+
+  if p_father is not null and not exists(select 1 from public.persons where id=p_father and sex<>'F') then
+    raise exception 'Choose an existing male father record';
+  end if;
+  if p_mother is not null and not exists(select 1 from public.persons where id=p_mother and sex<>'M') then
+    raise exception 'Choose an existing female mother record';
+  end if;
+  if p_father=p_person or p_mother=p_person or (p_father is not null and p_father=p_mother) then
+    raise exception 'Invalid parent selection';
+  end if;
+
+  if jsonb_typeof(coalesce(p_children,'[]'::jsonb))<>'array' then
+    raise exception 'Children must be supplied as a list';
+  end if;
+
+  perform set_config('app.family','on',true);
+
+  if p_father is not null or p_mother is not null then
+    select f.* into old from public.families f
+      join public.family_children c on c.family_id=f.id
+     where c.child_id=me.id limit 1;
+    if old.husband_id is not null and old.wife_id is not null then
+      raise exception 'Both parents are already set';
+    end if;
+    if old.husband_id is not null and p_father is not null and old.husband_id<>p_father then
+      raise exception 'Father is already set and cannot be replaced here';
+    end if;
+    if old.wife_id is not null and p_mother is not null and old.wife_id<>p_mother then
+      raise exception 'Mother is already set and cannot be replaced here';
+    end if;
+    fa:=coalesce(old.husband_id,p_father);
+    mo:=coalesce(old.wife_id,p_mother);
+
+    if exists (
+      with recursive descendants(id) as (
+        select me.id
+        union
+        select fc.child_id from descendants d
+          join public.families f on d.id in (f.husband_id,f.wife_id)
+          join public.family_children fc on fc.family_id=f.id
+      )
+      select 1 from descendants where id in (p_father,p_mother)
+    ) then raise exception 'You or your descendant cannot be your parent'; end if;
+
+    select id into fam from public.families
+     where husband_id is not distinct from fa and wife_id is not distinct from mo
+     limit 1;
+    if fam is null then
+      insert into public.families(husband_id,wife_id,created_by,updated_by)
+      values(fa,mo,auth.uid(),auth.uid()) returning id into fam;
+    end if;
+
+    if old.id is distinct from fam then
+      delete from public.family_children where child_id=me.id;
+      insert into public.family_children(family_id,child_id,child_order)
+      values(fam,me.id,(select coalesce(max(child_order),0)+1 from public.family_children where family_id=fam));
+      if old.id is not null then
+        delete from public.families f where f.id=old.id
+          and (f.husband_id is null or f.wife_id is null)
+          and not exists(select 1 from public.family_children where family_id=f.id);
+      end if;
+    end if;
+  end if;
+
+  if sp is not null then
+    select sex into sp_sex from public.persons where id=sp;
+    if not found then raise exception 'Selected spouse not found'; end if;
+  end if;
+  as_wife:=me.sex='F' or (me.sex='U' and coalesce(sp_sex,'')='M');
+  fam:=null;
+
+  if sp is null and coalesce(trim(p_spouse_name),'')<>'' then
+    insert into public.persons(given_name,surname,sex,created_by)
+    values(left(trim(p_spouse_name),150),'',
+      case me.sex when 'M' then 'F' when 'F' then 'M' else 'U' end,auth.uid())
+    returning id into sp;
+  elsif sp is not null then
+    if sp=me.id or exists (
+      select 1 from public.family_children c join public.families f on f.id=c.family_id
+      where (c.child_id=me.id and (sp in (f.husband_id,f.wife_id)
+             or sp in (select child_id from public.family_children where family_id=f.id)))
+         or (c.child_id=sp and me.id in (f.husband_id,f.wife_id))
+    ) then raise exception 'A parent, child, brother or sister cannot be the husband or wife'; end if;
+    select id into fam from public.families
+     where (husband_id=me.id and wife_id=sp) or (husband_id=sp and wife_id=me.id)
+     limit 1;
+  end if;
+
+  if sp is not null and fam is null then
+    insert into public.families(husband_id,wife_id,created_by,updated_by)
+    values(case when as_wife then sp else me.id end,
+           case when as_wife then me.id else sp end,auth.uid(),auth.uid())
+    returning id into fam;
+  end if;
+
+  if jsonb_array_length(coalesce(p_children,'[]'::jsonb))>0 then
+    if fam is null then
+      select id into fam from public.families where me.id in (husband_id,wife_id) limit 1;
+    end if;
+    if fam is null then
+      insert into public.families(husband_id,wife_id,created_by,updated_by)
+      values(case when as_wife then null else me.id end,
+             case when as_wife then me.id end,auth.uid(),auth.uid())
+      returning id into fam;
+    end if;
+    for kid in select * from jsonb_array_elements(p_children) loop
+      continue when coalesce(trim(kid->>'name'),'')='';
+      if coalesce(kid->>'sex','U') not in ('M','F','U') then raise exception 'Invalid child sex'; end if;
+      insert into public.persons(given_name,surname,sex,birth_date,created_by)
+      values(left(trim(kid->>'name'),150),'',coalesce(kid->>'sex','U'),
+             nullif(trim(kid->>'birth_date'),''),auth.uid())
+      returning id into kid_id;
+      insert into public.family_children(family_id,child_id,child_order)
+      values(fam,kid_id,(select coalesce(max(child_order),0)+1 from public.family_children where family_id=fam));
+    end loop;
+  end if;
+
+  perform set_config('app.family','off',true);
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.set_user_role(p_user uuid, p_role text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = auth.uid() AND r.role::text = 'super_admin') THEN
+    RAISE EXCEPTION 'Only the super admin can change roles';
+  END IF;
+  IF p_role NOT IN ('admin', 'user') THEN RAISE EXCEPTION 'Unknown role'; END IF;
+  IF EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = p_user AND r.role::text = 'super_admin') THEN
+    RAISE EXCEPTION 'The super admin cannot be changed';
+  END IF;
+  INSERT INTO user_roles (user_id, role) VALUES (p_user, p_role)
+  ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role;
+  UPDATE user_roles SET promoted_by = auth.uid(), promoted_at = now() WHERE user_id = p_user;
+END $function$
 ;
 
 REVOKE ALL ON FUNCTION public.requester_can_edit_person(uuid,uuid) FROM PUBLIC, anon;
