@@ -309,8 +309,14 @@ try {
     assert.ifError(error);
     assert.deepEqual(data, { persons_imported: 3, families_imported: 1 });
     const expectedNames = ['GEDCOM-Husband-'+tag, 'GEDCOM-Wife-'+tag, 'GEDCOM-Child-'+tag];
-    const { data: people, error: peopleError } = await admin.from('persons').select('id,given_name').in('given_name', expectedNames);
-    assert.ifError(peopleError); assert.equal(people.length, 3);
+    // Query by the importing Super Admin, then compare names locally. This avoids
+    // PostgREST .in() filter parsing differences for generated QA names.
+    const superAdminId = users.find(x => x.role === 'super').id;
+    const { data: importedPeople, error: peopleError } = await admin.from('persons')
+      .select('id,given_name,created_by').eq('created_by', superAdminId);
+    assert.ifError(peopleError);
+    const people = (importedPeople ?? []).filter(p => expectedNames.includes(p.given_name));
+    assert.equal(people.length, 3, `Expected 3 imported people; found ${people.length}. Rows created by Super Admin: ${JSON.stringify(importedPeople)}`);
     const child = people.find(p => p.given_name.startsWith('GEDCOM-Child-'));
     const { data: links, error: linksError } = await admin.from('family_children').select('family_id').eq('child_id', child.id);
     assert.ifError(linksError); assert.equal(links.length, 1);
