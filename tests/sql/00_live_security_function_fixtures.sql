@@ -569,3 +569,79 @@ END $function$
 
 REVOKE ALL ON FUNCTION public.requester_can_edit_person(uuid,uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.requester_can_edit_person(uuid,uuid) TO authenticated;
+
+
+-- Deployed GEDCOM import RPC snapshot for isolated security tests.
+CREATE OR REPLACE FUNCTION public.import_gedcom(p_persons jsonb, p_families jsonb, p_force_replace boolean DEFAULT true)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+declare
+  person_id_map jsonb := '{}'::jsonb;
+  person_row jsonb;
+  family_row jsonb;
+  new_id uuid;
+  child_idx integer;
+  child_temp_id text;
+  husband_temp text;
+  wife_temp text;
+  existing_count integer;
+begin
+  if auth.uid() is null or not public.is_super_admin() then
+    raise exception 'Only the Super Admin can import';
+  end if;
+  if jsonb_typeof(p_persons) is distinct from 'array'
+     or jsonb_typeof(p_families) is distinct from 'array' then
+    raise exception 'Persons and families must be JSON arrays';
+  end if;
+  select count(*) into existing_count from public.persons;
+  if p_force_replace and existing_count > 0 then
+    delete from public.edit_history;
+    delete from public.change_requests;
+    begin delete from public.name_words; exception when undefined_table then null; end;
+    delete from public.family_children;
+    delete from public.persons;
+    delete from public.families;
+  end if;
+  for person_row in select value from jsonb_array_elements(p_persons) loop
+    insert into public.persons (
+      given_name, surname, sex, birth_date, birth_place, death_date, death_place,
+      is_living, notes, created_by, updated_by
+    ) values (
+      coalesce(nullif(person_row->>'given_name',''), 'Unknown'),
+      coalesce(person_row->>'surname',''), coalesce(person_row->>'sex','U'),
+      nullif(person_row->>'birth_date',''), nullif(person_row->>'birth_place',''),
+      nullif(person_row->>'death_date',''), nullif(person_row->>'death_place',''),
+      coalesce((person_row->>'is_living')::boolean, true), nullif(person_row->>'notes',''), auth.uid(), auth.uid()
+    ) returning id into new_id;
+    if nullif(person_row->>'temp_id','') is not null then
+      person_id_map := jsonb_set(person_id_map, array[person_row->>'temp_id'], to_jsonb(new_id::text), true);
+    end if;
+  end loop;
+  for family_row in select value from jsonb_array_elements(p_families) loop
+    husband_temp := nullif(family_row->>'husband_temp_id','');
+    wife_temp := nullif(family_row->>'wife_temp_id','');
+    insert into public.families (husband_id, wife_id, marriage_date, marriage_place, marriage_status, created_by, updated_by)
+    values (
+      case when husband_temp is not null and person_id_map ? husband_temp then (person_id_map->>husband_temp)::uuid else null end,
+      case when wife_temp is not null and person_id_map ? wife_temp then (person_id_map->>wife_temp)::uuid else null end,
+      nullif(family_row->>'marriage_date',''), nullif(family_row->>'marriage_place',''),
+      nullif(family_row->>'marriage_status',''), auth.uid(), auth.uid()
+    ) returning id into new_id;
+    if jsonb_typeof(family_row->'children_temp_ids') = 'array' and jsonb_array_length(family_row->'children_temp_ids') > 0 then
+      for child_idx in 0..jsonb_array_length(family_row->'children_temp_ids') - 1 loop
+        child_temp_id := family_row->'children_temp_ids'->>child_idx;
+        if person_id_map ? child_temp_id then
+          insert into public.family_children (family_id, child_id, child_order)
+          values (new_id, (person_id_map->>child_temp_id)::uuid, child_idx) on conflict do nothing;
+        end if;
+      end loop;
+    end if;
+  end loop;
+  return jsonb_build_object('persons_imported', jsonb_array_length(p_persons), 'families_imported', jsonb_array_length(p_families));
+end;
+$function$;
+REVOKE ALL ON FUNCTION public.import_gedcom(jsonb,jsonb,boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.import_gedcom(jsonb,jsonb,boolean) TO authenticated, service_role;
