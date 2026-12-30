@@ -533,11 +533,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_roles, public.persons, publi
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_role;
 
--- Lets a signed-in user link their OWN record to existing parents (no approval)
+-- Admin-only direct parent linking. Normal users link existing parents through save_family.
 CREATE OR REPLACE FUNCTION public.link_my_parents(p_father UUID, p_mother UUID)
-RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $
 DECLARE me UUID; fam UUID;
 BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Only admins can make direct family changes';
+  END IF;
   SELECT id INTO me FROM persons WHERE user_id = auth.uid() LIMIT 1;
   IF me IS NULL THEN RAISE EXCEPTION 'Add yourself to the tree first'; END IF;
   IF p_father IS NULL AND p_mother IS NULL THEN RAISE EXCEPTION 'Choose a father or mother'; END IF;
