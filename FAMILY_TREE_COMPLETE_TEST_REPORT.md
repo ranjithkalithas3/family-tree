@@ -26,7 +26,7 @@ Playwright ran Chromium in desktop and Pixel 7 mobile emulation.
 
 The GitHub Actions runner started a disposable, unlinked local Supabase stack. It applied the repository's database schema, the local public-view fixtures, snapshots of authorization-sensitive deployed functions, and the hardening SQL excluding the already-applied approval-function patch.
 
-The integration suite created six synthetic Auth accounts (three normal users plus Admin, Super Admin and one additional linked-user account) and a synthetic family graph. The test suite checked:
+The integration suite created six synthetic Auth accounts (four normal users, one Admin and one Super Admin) and a synthetic family graph. The test suite checked:
 
 1. Anonymous access to public person views.
 2. Private person fields are not exposed through public views.
