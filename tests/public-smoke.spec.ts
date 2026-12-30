@@ -1,0 +1,81 @@
+import { test, expect } from '@playwright/test';
+
+// These tests deliberately mock every Supabase HTTP request. The QA workflow
+// uses placeholder credentials and cannot connect to the production project.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/rest/v1/**', async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'content-range': '0-0/0' },
+      body: '[]',
+    });
+  });
+  await page.route('**/auth/v1/**', async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({}),
+    });
+  });
+});
+
+test('public family tree route loads without authentication', async ({ page }) => {
+  await page.goto('/#/tree');
+  await expect(page.getByText('No family data. An admin needs to import the GEDCOM file first.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /sign in/i })).toBeVisible();
+});
+
+test('login page exposes email and password controls', async ({ page }) => {
+  await page.goto('/#/login');
+  await expect(page.getByRole('heading', { name: /family tree/i })).toBeVisible();
+  await expect(page.getByText('Email', { exact: true })).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
+});
+
+test('public page does not overflow the mobile viewport horizontally', async ({ page }) => {
+  await page.goto('/#/tree');
+  const dimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
+});
+
+test('unknown routes safely return to the public tree', async ({ page }) => {
+  await page.goto('/#/route-that-does-not-exist');
+  await expect(page.getByText('No family data. An admin needs to import the GEDCOM file first.')).toBeVisible();
+});
+
+import { parseGedcom } from '../src/gedcom/parser';
+
+test('GEDCOM parser reads individuals, dates, places and family links', async () => {
+  const parsed = parseGedcom([
+    '0 HEAD',
+    '0 @I1@ INDI', '1 NAME John /Smith/', '1 SEX M', '1 BIRT', '2 DATE 1 JAN 1980', '2 PLAC Chennai', '1 FAMS @F1@',
+    '0 @I2@ INDI', '1 NAME Jane /Smith/', '1 SEX F', '1 DEAT', '2 DATE 2 FEB 2020',
+    '0 @I3@ INDI', '1 NAME Child /Smith/', '1 FAMC @F1@',
+    '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I3@', '1 MARR', '2 DATE 2005', '2 PLAC Madurai',
+    '0 TRLR'
+  ].join('\r\n'));
+  expect(parsed.individuals.size).toBe(3);
+  expect(parsed.individuals.get('@I1@')?.givenName).toBe('John');
+  expect(parsed.individuals.get('@I1@')?.surname).toBe('Smith');
+  expect(parsed.individuals.get('@I1@')?.birthPlace).toBe('Chennai');
+  expect(parsed.individuals.get('@I2@')?.deceased).toBe(true);
+  expect(parsed.families.get('@F1@')?.children).toEqual(['@I3@']);
+  expect(parsed.families.get('@F1@')?.marriagePlace).toBe('Madurai');
+});
+
+test('GEDCOM parser accepts BOM and flattened records', async () => {
+  const parsed = parseGedcom('\uFEFF0 HEAD 1 GEDC 2 VERS 5.5.1 0 @I1@ INDI 1 NAME Flat /Record/ 1 SEX M 0 TRLR');
+  expect(parsed.individuals.size).toBe(1);
+  expect(parsed.individuals.get('@I1@')?.givenName).toBe('Flat');
+});
+
+test('GEDCOM parser ignores malformed lines and unsupported record types safely', async () => {
+  const parsed = parseGedcom('not a GEDCOM line\n0 @S1@ SOUR\n1 TITL ignored\n0 @I1@ INDI\n1 NAME Safe /Person/');
+  expect(parsed.individuals.size).toBe(1);
+  expect(parsed.families.size).toBe(0);
+});
