@@ -53,3 +53,8 @@ These are explicitly **NOT TESTED**, not passed:
 A complete database and permission audit requires an isolated Supabase environment. The next implementation stage should start a disposable local Supabase stack inside GitHub Actions, apply the repository schema and hardening SQL, create synthetic test accounts and family records, run API/RLS plus Playwright tests, and clean up only the current run's data. Production must remain inaccessible throughout.
 
 Do not describe the application as fully security-audited based on this smoke suite alone.
+
+
+## Second-stage work in progress
+
+A separate GitHub Actions job is being added to initialize a disposable local Supabase stack, apply the repository's database schema and security hardening SQL, and verify RLS, public read views, and function grants. This job uses no hosted Supabase project credentials. Its result will be added after the workflow run completes.
