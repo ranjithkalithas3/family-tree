@@ -23,7 +23,8 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.get_claimable_person_ids() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_claimable_person_ids() TO authenticated;
-DROP VIEW IF EXISTS public.public_claimable_persons;
+-- Keep the old claimable view temporarily so the currently deployed frontend remains compatible.
+-- Drop it only after the new frontend using get_claimable_person_ids() is deployed.
 
 -- Public views are read-only, including any column-level DML grants.
 DO $view_grants$
