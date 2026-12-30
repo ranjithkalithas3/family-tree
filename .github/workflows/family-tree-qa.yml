@@ -1,0 +1,62 @@
+name: Family Tree Cloud QA
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "playwright.config.ts"
+      - "tests/**"
+      - ".github/workflows/family-tree-qa.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: family-tree-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser-smoke:
+    name: Isolated browser smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci
+      - name: Install Playwright test runner
+        run: npm install --no-save @playwright/test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build with non-production placeholder configuration
+        env:
+          VITE_SUPABASE_URL: https://qa-placeholder.invalid
+          VITE_SUPABASE_ANON_KEY: qa-placeholder-key-not-a-real-secret
+        run: npm run build
+      - name: Run browser tests against mocked Supabase API
+        env:
+          VITE_SUPABASE_URL: https://qa-placeholder.invalid
+          VITE_SUPABASE_ANON_KEY: qa-placeholder-key-not-a-real-secret
+        run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/family-tree-vite.log 2>&1 &
+          echo $! > /tmp/family-tree-vite.pid
+          npx playwright test
+      - name: Upload QA report and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-tree-qa-report-${{ github.run_number }}
+          path: |
+            playwright-report/
+            test-results/
+            FAMILY_TREE_COMPLETE_TEST_REPORT.md
+            /tmp/family-tree-vite.log
+          if-no-files-found: warn
+          retention-days: 14
