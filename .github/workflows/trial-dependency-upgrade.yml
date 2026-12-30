@@ -20,7 +20,10 @@ jobs:
           cache: npm
       - name: Upgrade vulnerable direct dependencies
         run: npm install --save-exact vite@6.4.6 react-router-dom@7.18.8
-      - name: Build application
+      - name: Build application with isolated mock Supabase configuration
+        env:
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: qa-placeholder-anon-key-not-a-real-secret
         run: npm run build
       - name: Install the Playwright test runner
         run: npm install --save-dev @playwright/test
