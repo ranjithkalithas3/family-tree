@@ -86,6 +86,7 @@ jobs:
           cp family-tree-database.sql supabase/migrations/20261230000000_family_tree_base.sql
           cp tests/sql/00_live_security_function_fixtures.sql supabase/migrations/20261230000001_live_security_function_fixtures.sql
           cp tests/sql/01_public_views.sql supabase/migrations/20261230000002_local_public_views.sql
+          cp tests/sql/03_storage_policies.sql supabase/migrations/20261230000004_storage_policies.sql
           python3 - <<'PY'
           from pathlib import Path
           source = Path("supabase-security-hardening.sql").read_text()
