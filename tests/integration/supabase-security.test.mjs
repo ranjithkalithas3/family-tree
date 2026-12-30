@@ -139,7 +139,7 @@ async function cleanup() {
 
 let ids = {};
 try {
-  const roles = ['normalA','normalB','normalC','normalD','admin','super'];
+  const roles = ['normalA','normalB','normalC','normalD','normalE','admin','super'];
   for (const role of roles) await createAccount(role);
   const roleRows = users.map(u => ({
     user_id: u.id,
@@ -167,6 +167,7 @@ try {
   const userA = await signIn('normalA');
   const userB = await signIn('normalB');
   const userC = await signIn('normalD');
+  const userE = await signIn('normalE');
   const adminUser = fixtureAdmin;
   const superUser = await signIn('super');
 
@@ -259,8 +260,8 @@ try {
     assert.ifError(readError); assert.equal(data?.length ?? 0, 0);
   });
   await test('Normal user can link existing parents through the app save_family RPC', async () => {
-    const ownC = await insertPerson({ name: `LinkParents-${tag}`, sex: 'F', userId: users.find(x=>x.role==='normalD').id });
-    const { error } = await userC.rpc('save_family', {
+    const ownC = await insertPerson({ name: `LinkParents-${tag}`, sex: 'F', userId: users.find(x=>x.role==='normalE').id });
+    const { error } = await userE.rpc('save_family', {
       p_person: ownC, p_father: ids.father, p_mother: ids.mother,
       p_spouse: null, p_spouse_name: '', p_children: []
     });
