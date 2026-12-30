@@ -2,7 +2,7 @@
 
 ## Latest execution
 
-<badge>PASS</badge> GitHub Actions run [#20 — Family Tree Cloud QA](https://github.com/ranjithkalithas3/family-tree/actions/runs/52725084554)
+**PASS** GitHub Actions run [#20 — Family Tree Cloud QA](https://github.com/ranjithkalithas3/family-tree/actions/runs/52725084554)
 
 - Overall workflow: **SUCCESS**
 - Browser smoke tests: **8 passed, 0 failed**
