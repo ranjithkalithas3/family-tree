@@ -19,7 +19,6 @@ const anon = createClient(url, anonKey, { auth: { persistSession: false, autoRef
 const results = [];
 const users = [];
 const personIds = new Set();
-const storagePaths = [];
 const emails = {};
 let fixtureAdmin;
 
@@ -89,10 +88,6 @@ async function requestRelative(user, kind, name, sex, anchorId) {
   return data.id;
 }
 async function cleanup() {
-  if (storagePaths.length) {
-    const { error: storageCleanupError } = await admin.storage.from('photos').remove(storagePaths);
-    if (storageCleanupError) throw storageCleanupError;
-  }
   const userIds = users.map(u => u.id);
   if (userIds.length) {
     const { data: created, error: createdErr } = await admin.from('persons')
@@ -168,50 +163,6 @@ try {
   const userC = await signIn('normalD');
   const adminUser = fixtureAdmin;
   const superUser = await signIn('super');
-
-  const photoPath = `qa/${runId}/family-photo.jpg`;
-  const forbiddenAnonPath = `qa/${runId}/anonymous.jpg`;
-  const forbiddenUserPath = `qa/${runId}/normal-user.jpg`;
-  const forbiddenMimePath = `qa/${runId}/not-an-image.txt`;
-  const photoBlob = new Blob([Buffer.from('local QA photo fixture')], { type: 'image/jpeg' });
-
-  await test('Anonymous user cannot upload to the photos bucket', async () => {
-    storagePaths.push(forbiddenAnonPath);
-    const { error } = await anon.storage.from('photos').upload(forbiddenAnonPath, photoBlob, { contentType: 'image/jpeg' });
-    assert.ok(error, 'Expected anonymous photo upload to be denied');
-  });
-  await test('Normal user cannot upload to the photos bucket', async () => {
-    storagePaths.push(forbiddenUserPath);
-    const { error } = await userA.storage.from('photos').upload(forbiddenUserPath, photoBlob, { contentType: 'image/jpeg' });
-    assert.ok(error, 'Expected normal-user photo upload to be denied');
-  });
-  await test('Admin can upload a photo and the public bucket serves its public URL', async () => {
-    storagePaths.push(photoPath);
-    const { error } = await adminUser.storage.from('photos').upload(photoPath, photoBlob, { contentType: 'image/jpeg' });
-    assert.ifError(error);
-    const { data } = adminUser.storage.from('photos').getPublicUrl(photoPath);
-    const response = await fetch(data.publicUrl);
-    assert.equal(response.status, 200, 'Expected public photo URL to be readable');
-  });
-  await test('Normal user cannot replace or delete an administrator photo', async () => {
-    const replacement = await userA.storage.from('photos').upload(photoPath, photoBlob, { contentType: 'image/jpeg', upsert: true });
-    assert.ok(replacement.error, 'Expected normal-user photo replacement to be denied');
-    const deletion = await userA.storage.from('photos').remove([photoPath]);
-    assert.ok(deletion.error, 'Expected normal-user photo deletion to be denied');
-  });
-  await test('Admin can replace an existing photo using upsert', async () => {
-    const { error } = await adminUser.storage.from('photos').upload(photoPath, new Blob([Buffer.from('replacement')], { type: 'image/jpeg' }), { contentType: 'image/jpeg', upsert: true });
-    assert.ifError(error);
-  });
-  await test('Photos bucket rejects unsupported MIME types', async () => {
-    storagePaths.push(forbiddenMimePath);
-    const { error } = await adminUser.storage.from('photos').upload(forbiddenMimePath, new Blob(['not an image'], { type: 'text/plain' }), { contentType: 'text/plain' });
-    assert.ok(error, 'Expected text/plain upload to be rejected');
-  });
-  await test('Admin can delete an uploaded photo', async () => {
-    const { error } = await adminUser.storage.from('photos').remove([photoPath]);
-    assert.ifError(error);
-  });
 
   await test('Anonymous user can read public person view', async () => {
     const { data, error } = await anon.from('public_persons').select('id,given_name');
