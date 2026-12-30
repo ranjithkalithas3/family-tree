@@ -284,6 +284,52 @@ try {
     const { error } = await adminUser.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalB').id, p_role: 'admin' });
     assert.ok(error, 'Expected admin role change to be denied');
   });
+  await test('Anonymous cannot execute GEDCOM import RPC', async () => {
+    const { error } = await anon.rpc('import_gedcom', { p_persons: [], p_families: [], p_force_replace: false });
+    assert.ok(error, 'Expected anonymous GEDCOM import to be denied');
+  });
+  await test('Normal user cannot execute GEDCOM import RPC', async () => {
+    const { error } = await userA.rpc('import_gedcom', { p_persons: [], p_families: [], p_force_replace: false });
+    assert.ok(error, 'Expected normal-user GEDCOM import to be denied');
+  });
+  await test('Admin cannot execute GEDCOM import RPC', async () => {
+    const { error } = await adminUser.rpc('import_gedcom', { p_persons: [], p_families: [], p_force_replace: false });
+    assert.ok(error, 'Expected admin GEDCOM import to be denied');
+  });
+  await test('Super Admin GEDCOM import creates linked mock people and family', async () => {
+    const { data, error } = await superUser.rpc('import_gedcom', {
+      p_force_replace: false,
+      p_persons: [
+        { temp_id: '@QA-H@', given_name: 'GEDCOM-Husband-'+tag, surname: 'Mock', sex: 'M', is_living: true },
+        { temp_id: '@QA-W@', given_name: 'GEDCOM-Wife-'+tag, surname: 'Mock', sex: 'F', is_living: true },
+        { temp_id: '@QA-C@', given_name: 'GEDCOM-Child-'+tag, surname: 'Mock', sex: 'U', is_living: true }
+      ],
+      p_families: [{ husband_temp_id: '@QA-H@', wife_temp_id: '@QA-W@', children_temp_ids: ['@QA-C@'] }]
+    });
+    assert.ifError(error);
+    assert.deepEqual(data, { persons_imported: 3, families_imported: 1 });
+    const { data: people, error: peopleError } = await admin.from('persons').select('id,given_name').like('given_name', 'GEDCOM-%'+tag);
+    assert.ifError(peopleError); assert.equal(people.length, 3);
+    const child = people.find(p => p.given_name.startsWith('GEDCOM-Child-'));
+    const { data: links, error: linksError } = await admin.from('family_children').select('family_id').eq('child_id', child.id);
+    assert.ifError(linksError); assert.equal(links.length, 1);
+  });
+  await test('GEDCOM import rejects non-array JSON inputs', async () => {
+    const { error } = await superUser.rpc('import_gedcom', { p_persons: {}, p_families: [], p_force_replace: false });
+    assert.ok(error, 'Expected non-array persons input to be rejected');
+  });
+  await test('Failed GEDCOM import rolls back all partially inserted people', async () => {
+    const { error } = await superUser.rpc('import_gedcom', {
+      p_force_replace: false,
+      p_persons: [
+        { temp_id: '@QA-ROLLBACK-1@', given_name: 'GEDCOM-ROLLBACK-'+tag, sex: 'M' },
+        { temp_id: '@QA-ROLLBACK-2@', given_name: 'GEDCOM-INVALID-'+tag, sex: 'INVALID' }
+      ], p_families: []
+    });
+    assert.ok(error, 'Expected invalid sex value to fail');
+    const { count, error: countError } = await admin.from('persons').select('id', { count: 'exact', head: true }).like('given_name', 'GEDCOM-ROLLBACK-'+tag);
+    assert.ifError(countError); assert.equal(count ?? 0, 0, 'Partial import was not rolled back');
+  });
   await test('Super Admin can promote a user to Admin', async () => {
     const { error } = await superUser.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalD').id, p_role: 'admin' });
     assert.ifError(error);
