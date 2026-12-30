@@ -1,0 +1,315 @@
+import { createClient } from '@supabase/supabase-js';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+
+const url = process.env.SUPABASE_URL;
+const anonKey = process.env.SUPABASE_ANON_KEY;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!url || !anonKey || !serviceKey) throw new Error('Missing local Supabase environment variables');
+if (!url.includes('127.0.0.1') && !url.includes('localhost')) {
+  throw new Error('Safety stop: SUPABASE_URL is not a local address');
+}
+
+const runId = randomUUID();
+const tag = `QA-${runId}`;
+const password = `QaOnly!${randomUUID()}aA9`;
+const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const anon = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const results = [];
+const users = [];
+const personIds = new Set();
+const emails = {};
+
+function record(name, status, detail = '') {
+  results.push({ name, status, detail });
+  process.stdout.write(`[${status}] ${name}${detail ? ` — ${detail}` : ''}\n`);
+}
+async function test(name, fn) {
+  try { await fn(); record(name, 'PASS'); }
+  catch (e) { record(name, 'FAIL', e?.message ?? String(e)); }
+}
+function client() {
+  return createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+async function createAccount(role) {
+  const email = `qa-${role}-${runId}@example.test`;
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (error) throw error;
+  users.push({ id: data.user.id, email, role });
+  emails[role] = email;
+  return data.user;
+}
+async function signIn(role) {
+  const c = client();
+  const { error } = await c.auth.signInWithPassword({ email: emails[role], password });
+  if (error) throw error;
+  return c;
+}
+async function insertPerson(fields) {
+  const { data, error } = await admin.from('persons').insert({
+    given_name: fields.name,
+    surname: 'Mock',
+    sex: fields.sex ?? 'U',
+    is_living: true,
+    notes: tag,
+    user_id: fields.userId ?? null,
+  }).select('id').single();
+  if (error) throw error;
+  personIds.add(data.id);
+  return data.id;
+}
+async function insertFamily(husband, wife, children = []) {
+  const { data, error } = await admin.from('families').insert({
+    husband_id: husband, wife_id: wife, notes: tag,
+  }).select('id').single();
+  if (error) throw error;
+  if (children.length) {
+    const { error: childError } = await admin.from('family_children').insert(
+      children.map((child_id, child_order) => ({ family_id: data.id, child_id, child_order }))
+    );
+    if (childError) throw childError;
+  }
+  return data.id;
+}
+async function requestRelative(user, kind, name, sex, anchorId) {
+  const { data, error } = await user.from('change_requests').insert({
+    requested_by: users.find(x => x.role === 'normalA').id,
+    target_type: 'person',
+    operation: 'create',
+    payload: {
+      given_name: name, surname: 'Mock', sex, is_living: true,
+      relationship: { kind, anchor_id: anchorId },
+    },
+    summary: `${tag} ${kind}`,
+  }).select('id').single();
+  if (error) throw error;
+  return data.id;
+}
+async function cleanup() {
+  const userIds = users.map(u => u.id);
+  if (userIds.length) {
+    const { data: created, error: createdErr } = await admin.from('persons')
+      .select('id').or(`created_by.in.(${userIds.join(',')}),user_id.in.(${userIds.join(',')}),notes.eq.${tag}`);
+    if (createdErr) throw createdErr;
+    for (const p of created ?? []) personIds.add(p.id);
+    const ids = [...personIds];
+    if (ids.length) {
+      const { data: fams, error: famErr } = await admin.from('families')
+        .select('id').or(`husband_id.in.(${ids.join(',')}),wife_id.in.(${ids.join(',')}),notes.eq.${tag}`);
+      if (famErr) throw famErr;
+      const familyIds = (fams ?? []).map(x => x.id);
+      let childDelete = admin.from('family_children').delete();
+      if (familyIds.length && ids.length) childDelete = childDelete.or(`family_id.in.(${familyIds.join(',')}),child_id.in.(${ids.join(',')})`);
+      else if (familyIds.length) childDelete = childDelete.in('family_id', familyIds);
+      else childDelete = childDelete.in('child_id', ids);
+      const { error: cdErr } = await childDelete;
+      if (cdErr) throw cdErr;
+      if (familyIds.length) {
+        const { error: fdErr } = await admin.from('families').delete().in('id', familyIds);
+        if (fdErr) throw fdErr;
+      }
+      const { error: pdErr } = await admin.from('persons').delete().in('id', ids);
+      if (pdErr) throw pdErr;
+    }
+    await admin.from('change_requests').delete().in('requested_by', userIds);
+    await admin.from('edit_history').delete().in('user_id', userIds);
+    await admin.from('user_roles').delete().in('user_id', userIds);
+    for (const u of users) {
+      const { error } = await admin.auth.admin.deleteUser(u.id);
+      if (error) throw error;
+    }
+  }
+  const { count: peopleLeft, error: peopleErr } = await admin.from('persons')
+    .select('id', { count: 'exact', head: true }).eq('notes', tag);
+  if (peopleErr) throw peopleErr;
+  const { count: requestsLeft, error: reqErr } = await admin.from('change_requests')
+    .select('id', { count: 'exact', head: true }).like('summary', `${tag}%`);
+  if (reqErr) throw reqErr;
+  assert.equal(peopleLeft ?? 0, 0, 'Mock person rows remain after cleanup');
+  assert.equal(requestsLeft ?? 0, 0, 'Mock change requests remain after cleanup');
+}
+
+let ids = {};
+try {
+  const roles = ['normalA','normalB','normalC','admin','super'];
+  for (const role of roles) await createAccount(role);
+  const roleRows = users.map(u => ({
+    user_id: u.id,
+    role: u.role === 'admin' ? 'admin' : u.role === 'super' ? 'super_admin' : 'user',
+  }));
+  const { error: roleErr } = await admin.from('user_roles').upsert(roleRows, { onConflict: 'user_id' });
+  if (roleErr) throw roleErr;
+
+  ids.a = await insertPerson({ name: `A-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalA').id });
+  ids.b = await insertPerson({ name: `B-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalB').id });
+  ids.father = await insertPerson({ name: `Father-${tag}`, sex: 'M' });
+  ids.mother = await insertPerson({ name: `Mother-${tag}`, sex: 'F' });
+  ids.linkedParent = await insertPerson({ name: `LinkedParent-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalB').id });
+  ids.spouse = await insertPerson({ name: `Spouse-${tag}`, sex: 'F' });
+  ids.child = await insertPerson({ name: `Child-${tag}`, sex: 'U' });
+  ids.sibling = await insertPerson({ name: `Sibling-${tag}`, sex: 'U' });
+  ids.grandchild = await insertPerson({ name: `Grandchild-${tag}`, sex: 'U' });
+  ids.partner = await insertPerson({ name: `Partner-${tag}`, sex: 'U' });
+  await insertFamily(ids.father, ids.mother, [ids.a, ids.sibling]);
+  await insertFamily(ids.a, ids.spouse, [ids.child]);
+  await insertFamily(ids.child, ids.partner, [ids.grandchild]);
+  await insertFamily(ids.linkedParent, null, [ids.a]);
+
+  const userA = await signIn('normalA');
+  const userB = await signIn('normalB');
+  const userC = await signIn('normalC');
+  const adminUser = await signIn('admin');
+  const superUser = await signIn('super');
+
+  await test('Anonymous user can read public person view', async () => {
+    const { data, error } = await anon.from('public_persons').select('id,given_name');
+    assert.ifError(error); assert.ok(Array.isArray(data));
+  });
+  await test('Public view does not expose private person fields', async () => {
+    const { data, error } = await anon.from('public_persons').select('*').limit(1);
+    assert.ifError(error);
+    if (data?.[0]) {
+      assert.ok(!('notes' in data[0]));
+      assert.ok(!('user_id' in data[0]));
+      assert.ok(!('created_by' in data[0]));
+    }
+  });
+  await test('Anonymous role cannot read raw persons table', async () => {
+    const { error } = await anon.from('persons').select('notes').limit(1);
+    assert.ok(error, 'Expected raw table SELECT to be denied');
+  });
+  await test('Authenticated normal user cannot read private person columns', async () => {
+    const { error } = await userA.from('persons').select('notes').limit(1);
+    assert.ok(error, 'Expected private notes SELECT to be denied');
+  });
+  await test('Anonymous role cannot write to public views', async () => {
+    const { error } = await anon.from('public_persons').insert({ given_name: tag });
+    assert.ok(error, 'Expected public view INSERT to be denied');
+  });
+  await test('Anonymous role cannot execute claimable-person RPC', async () => {
+    const { error } = await anon.rpc('get_claimable_person_ids');
+    assert.ok(error, 'Expected anonymous RPC execution to be denied');
+  });
+
+  await test('Normal user can read editable IDs for own and immediate unclaimed family only', async () => {
+    const { data, error } = await userA.rpc('get_editable_person_ids');
+    assert.ifError(error);
+    const set = new Set(data ?? []);
+    for (const id of [ids.a, ids.father, ids.mother, ids.spouse, ids.child]) assert.ok(set.has(id), `Expected editable ID ${id}`);
+    for (const id of [ids.sibling, ids.grandchild, ids.linkedParent, ids.partner]) assert.ok(!set.has(id), `Unexpected editable ID ${id}`);
+  });
+  await test('Normal user can retrieve edit form data for unclaimed parent without private notes', async () => {
+    const { data, error } = await userA.rpc('get_person_edit_data', { p_id: ids.father });
+    assert.ifError(error); assert.equal(data.id, ids.father); assert.equal(data.notes, null);
+  });
+  await test('Normal user cannot retrieve edit form data for sibling', async () => {
+    const { error } = await userA.rpc('get_person_edit_data', { p_id: ids.sibling });
+    assert.ok(error, 'Expected sibling edit data to be denied');
+  });
+  await test('Normal user cannot retrieve edit form data for another account-linked parent', async () => {
+    const { error } = await userA.rpc('get_person_edit_data', { p_id: ids.linkedParent });
+    assert.ok(error, 'Expected linked parent edit data to be denied');
+  });
+  await test('Normal user can update own person record', async () => {
+    const { data, error } = await userA.from('persons').update({ given_name: `Updated-${tag}` }).eq('id', ids.a).select('id');
+    assert.ifError(error); assert.equal(data?.length, 1);
+  });
+  await test('Normal user can update unclaimed immediate parent', async () => {
+    const { data, error } = await userA.from('persons').update({ given_name: `UpdatedFather-${tag}` }).eq('id', ids.father).select('id');
+    assert.ifError(error); assert.equal(data?.length, 1);
+  });
+  await test('Normal user can update unclaimed spouse and child', async () => {
+    const spouse = await userA.from('persons').update({ given_name: `UpdatedSpouse-${tag}` }).eq('id', ids.spouse).select('id');
+    const child = await userA.from('persons').update({ given_name: `UpdatedChild-${tag}` }).eq('id', ids.child).select('id');
+    assert.ifError(spouse.error); assert.ifError(child.error);
+    assert.equal(spouse.data?.length, 1); assert.equal(child.data?.length, 1);
+  });
+  await test('Normal user cannot update sibling or grandchild', async () => {
+    const sibling = await userA.from('persons').update({ given_name: `BlockedSibling-${tag}` }).eq('id', ids.sibling).select('id');
+    const grandchild = await userA.from('persons').update({ given_name: `BlockedGrandchild-${tag}` }).eq('id', ids.grandchild).select('id');
+    assert.ifError(sibling.error); assert.ifError(grandchild.error);
+    assert.equal(sibling.data?.length ?? 0, 0); assert.equal(grandchild.data?.length ?? 0, 0);
+  });
+  await test('Normal user cannot update account-linked parent', async () => {
+    const { data, error } = await userA.from('persons').update({ given_name: `BlockedLinked-${tag}` }).eq('id', ids.linkedParent).select('id');
+    assert.ifError(error); assert.equal(data?.length ?? 0, 0);
+  });
+  await test('Normal user can set Tamil name for unclaimed parent', async () => {
+    const { error } = await userA.rpc('set_tamil_name', { p_id: ids.father, p_given: 'சோதனை', p_surname: 'குடும்பம்' });
+    assert.ifError(error);
+  });
+  await test('Normal user cannot set Tamil name for sibling', async () => {
+    const { error } = await userA.rpc('set_tamil_name', { p_id: ids.sibling, p_given: 'மறுப்பு', p_surname: '' });
+    assert.ok(error, 'Expected sibling Tamil-name update to be denied');
+  });
+  await test('Normal user can link existing parents to own profile', async () => {
+    const ownC = await insertPerson({ name: `C-${tag}`, sex: 'F', userId: users.find(x=>x.role==='normalC').id });
+    const { error } = await userC.rpc('link_my_parents', { p_father: ids.father, p_mother: ids.mother });
+    assert.ifError(error);
+    const { data, error: readError } = await admin.from('family_children').select('child_id').eq('child_id', ownC);
+    assert.ifError(readError); assert.equal(data?.length, 1);
+  });
+  await test('Normal user cannot create a new parent through create_parent RPC', async () => {
+    const { data, error } = await userA.rpc('create_parent', { p_person: ids.a, p_name: `Forbidden-${tag}`, p_sex: 'M' });
+    assert.ok(error, 'Expected normal-user parent creation to be denied');
+    assert.equal(data, null);
+  });
+  await test('Normal user cannot insert an unlinked person directly', async () => {
+    const { error } = await userA.from('persons').insert({ given_name: `Orphan-${tag}`, surname: 'Mock', sex: 'U', is_living: true, user_id: null });
+    assert.ok(error, 'Expected direct unlinked person INSERT to be denied');
+  });
+  await test('Normal user cannot approve own change request', async () => {
+    const reqId = await requestRelative(userA, 'spouse', `ApprovedSpouse-${tag}`, 'F', ids.a);
+    const { error } = await userA.rpc('approve_change_request', { request_id: reqId });
+    assert.ok(error, 'Expected normal-user approval to be denied');
+  });
+  await test('Admin can approve valid spouse creation request', async () => {
+    const reqId = await requestRelative(userA, 'spouse', `ApprovedSpouse-${tag}`, 'F', ids.a);
+    const { error } = await adminUser.rpc('approve_change_request', { request_id: reqId });
+    assert.ifError(error);
+  });
+  await test('Admin can approve valid child creation request', async () => {
+    const reqId = await requestRelative(userA, 'child', `ApprovedChild-${tag}`, 'U', ids.a);
+    const { error } = await adminUser.rpc('approve_change_request', { request_id: reqId });
+    assert.ifError(error);
+  });
+  await test('Normal user cannot promote another user', async () => {
+    const { error } = await userA.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalB').id, p_role: 'admin' });
+    assert.ok(error, 'Expected normal-user role change to be denied');
+  });
+  await test('Admin cannot promote another user', async () => {
+    const { error } = await adminUser.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalB').id, p_role: 'admin' });
+    assert.ok(error, 'Expected admin role change to be denied');
+  });
+  await test('Super Admin can promote a user to Admin', async () => {
+    const { error } = await superUser.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalC').id, p_role: 'admin' });
+    assert.ifError(error);
+  });
+} finally {
+  try { await cleanup(); record('Mock data and test-account cleanup', 'PASS'); }
+  catch (e) { record('Mock data and test-account cleanup', 'FAIL', e?.message ?? String(e)); }
+}
+
+await mkdir('test-results', { recursive: true });
+const passed = results.filter(x=>x.status==='PASS').length;
+const failed = results.filter(x=>x.status==='FAIL').length;
+const summary = { runId, environment: 'disposable local Supabase', total: results.length, passed, failed, results };
+await writeFile('test-results/supabase-security-results.json', JSON.stringify(summary, null, 2));
+const markdown = [
+  '# Family Tree — Local Supabase Security Test Results',
+  '',
+  `- Total: ${summary.total}`,
+  `- Passed: ${passed}`,
+  `- Failed: ${failed}`,
+  `- Cleanup: ${results.find(x=>x.name==='Mock data and test-account cleanup')?.status ?? 'UNKNOWN'}`,
+  '',
+  '| Test | Result | Details |',
+  '|---|---|---|',
+  ...results.map(x=>`| ${x.name} | ${x.status} | ${(x.detail||'').replaceAll('|','\\|')} |`),
+  '',
+  'All records and users are created only inside the disposable local Supabase stack. The stack is stopped after the run.',
+].join('\n');
+await writeFile('test-results/SUPABASE_SECURITY_TEST_REPORT.md', markdown);
+console.log(JSON.stringify(summary, null, 2));
+if (failed) process.exitCode = 1;
