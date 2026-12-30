@@ -20,6 +20,7 @@ const results = [];
 const users = [];
 const personIds = new Set();
 const emails = {};
+let fixtureAdmin;
 
 function record(name, status, detail = '') {
   results.push({ name, status, detail });
@@ -47,7 +48,7 @@ async function signIn(role) {
   return c;
 }
 async function insertPerson(fields) {
-  const { data, error } = await admin.from('persons').insert({
+  const { data, error } = await fixtureAdmin.from('persons').insert({
     given_name: fields.name,
     surname: 'Mock',
     sex: fields.sex ?? 'U',
@@ -60,12 +61,12 @@ async function insertPerson(fields) {
   return data.id;
 }
 async function insertFamily(husband, wife, children = []) {
-  const { data, error } = await admin.from('families').insert({
+  const { data, error } = await fixtureAdmin.from('families').insert({
     husband_id: husband, wife_id: wife, notes: tag,
   }).select('id').single();
   if (error) throw error;
   if (children.length) {
-    const { error: childError } = await admin.from('family_children').insert(
+    const { error: childError } = await fixtureAdmin.from('family_children').insert(
       children.map((child_id, child_order) => ({ family_id: data.id, child_id, child_order }))
     );
     if (childError) throw childError;
@@ -140,6 +141,7 @@ try {
   }));
   const { error: roleErr } = await admin.from('user_roles').upsert(roleRows, { onConflict: 'user_id' });
   if (roleErr) throw roleErr;
+  fixtureAdmin = await signIn('admin');
 
   ids.a = await insertPerson({ name: `A-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalA').id });
   ids.b = await insertPerson({ name: `B-${tag}`, sex: 'M', userId: users.find(x=>x.role==='normalB').id });
@@ -159,7 +161,7 @@ try {
   const userA = await signIn('normalA');
   const userB = await signIn('normalB');
   const userC = await signIn('normalC');
-  const adminUser = await signIn('admin');
+  const adminUser = fixtureAdmin;
   const superUser = await signIn('super');
 
   await test('Anonymous user can read public person view', async () => {
@@ -286,6 +288,8 @@ try {
     const { error } = await superUser.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalC').id, p_role: 'admin' });
     assert.ifError(error);
   });
+} catch (e) {
+  record('Test setup and execution', 'FAIL', e?.message ?? String(e));
 } finally {
   try { await cleanup(); record('Mock data and test-account cleanup', 'PASS'); }
   catch (e) { record('Mock data and test-account cleanup', 'FAIL', e?.message ?? String(e)); }
