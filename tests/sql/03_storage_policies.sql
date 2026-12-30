@@ -7,12 +7,9 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit=EXCLUDED.file_size_limit,
   allowed_mime_types=EXCLUDED.allowed_mime_types;
 
--- The local migration connection is not automatically a member of the
--- storage table owner role. Grant membership in this disposable local DB
--- so the following policy DDL runs as the actual table owner.
-GRANT supabase_storage_admin TO postgres;
-SET ROLE supabase_storage_admin;
-
+-- Supabase permits the postgres role to create policies on storage.objects
+-- through its policy_grants setting. The internal supabase_storage_admin role
+-- is reserved and cannot be granted to postgres.
 DROP POLICY IF EXISTS "Admins upload family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins replace family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins delete family photos" ON storage.objects;
@@ -35,4 +32,3 @@ CREATE POLICY "Owners and admins read photo rows" ON storage.objects
   FOR SELECT TO authenticated
   USING (bucket_id='photos' AND (owner=auth.uid() OR public.is_admin()));
 
-RESET ROLE;
