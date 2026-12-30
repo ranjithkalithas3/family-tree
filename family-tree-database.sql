@@ -535,7 +535,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_
 
 -- Admin-only direct parent linking. Normal users link existing parents through save_family.
 CREATE OR REPLACE FUNCTION public.link_my_parents(p_father UUID, p_mother UUID)
-RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE me UUID; fam UUID;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_admin() THEN
