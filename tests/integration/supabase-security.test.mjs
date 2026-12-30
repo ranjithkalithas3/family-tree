@@ -19,6 +19,7 @@ const anon = createClient(url, anonKey, { auth: { persistSession: false, autoRef
 const results = [];
 const users = [];
 const personIds = new Set();
+const storagePaths = new Set();
 const emails = {};
 let fixtureAdmin;
 
@@ -88,6 +89,11 @@ async function requestRelative(user, kind, name, sex, anchorId) {
   return data.id;
 }
 async function cleanup() {
+  if (storagePaths.size) {
+    const { error } = await admin.storage.from('photos').remove([...storagePaths]);
+    if (error) throw error;
+    storagePaths.clear();
+  }
   const userIds = users.map(u => u.id);
   if (userIds.length) {
     const { data: created, error: createdErr } = await admin.from('persons')
@@ -344,6 +350,42 @@ try {
   await test('Super Admin can promote a user to Admin', async () => {
     const { error } = await superUser.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalD').id, p_role: 'admin' });
     assert.ifError(error);
+  });
+  await test('Anonymous user cannot upload a family photo', async () => {
+    const path = `qa/${runId}/anonymous.png`;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l6sAAAAASUVORK5CYII=', 'base64');
+    const { error } = await anon.storage.from('photos').upload(path, png, { contentType: 'image/png' });
+    assert.ok(error, 'Expected anonymous photo upload to be denied');
+  });
+  await test('Normal user cannot upload a family photo', async () => {
+    const path = `qa/${runId}/normal.png`;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l6sAAAAASUVORK5CYII=', 'base64');
+    const { error } = await userA.storage.from('photos').upload(path, png, { contentType: 'image/png' });
+    assert.ok(error, 'Expected normal-user photo upload to be denied');
+  });
+  await test('Admin can upload, replace and delete photos; public can view the photo', async () => {
+    const path = `qa/${runId}/admin.png`;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l6sAAAAASUVORK5CYII=', 'base64');
+    const first = await fixtureAdmin.storage.from('photos').upload(path, png, { contentType: 'image/png' });
+    assert.ifError(first.error);
+    storagePaths.add(path);
+
+    const publicUrl = fixtureAdmin.storage.from('photos').getPublicUrl(path).data.publicUrl;
+    const publicResponse = await fetch(publicUrl);
+    assert.equal(publicResponse.status, 200, 'Public photo URL should be readable without a session');
+
+    const { error: replaceDenied } = await userA.storage.from('photos').upload(path, png, { contentType: 'image/png', upsert: true });
+    assert.ok(replaceDenied, 'Expected normal-user replacement to be denied');
+
+    const { error: deleteDenied } = await userA.storage.from('photos').remove([path]);
+    assert.ok(deleteDenied, 'Expected normal-user photo deletion to be denied');
+
+    const replaced = await fixtureAdmin.storage.from('photos').upload(path, png, { contentType: 'image/png', upsert: true });
+    assert.ifError(replaced.error);
+
+    const removed = await fixtureAdmin.storage.from('photos').remove([path]);
+    assert.ifError(removed.error);
+    storagePaths.delete(path);
   });
 } catch (e) {
   record('Test setup and execution', 'FAIL', e?.message ?? String(e));
