@@ -251,9 +251,19 @@ try {
     const { error } = await userA.rpc('set_tamil_name', { p_id: ids.sibling, p_given: 'மறுப்பு', p_surname: '' });
     assert.ok(error, 'Expected sibling Tamil-name update to be denied');
   });
-  await test('Normal user can link existing parents to own profile', async () => {
+  await test('Normal user cannot call the admin-only link_my_parents RPC', async () => {
     const ownC = await insertPerson({ name: `C-${tag}`, sex: 'F', userId: users.find(x=>x.role==='normalD').id });
     const { error } = await userC.rpc('link_my_parents', { p_father: ids.father, p_mother: ids.mother });
+    assert.ok(error, 'Expected normal-user execution of admin-only RPC to be denied');
+    const { data, error: readError } = await admin.from('family_children').select('child_id').eq('child_id', ownC);
+    assert.ifError(readError); assert.equal(data?.length ?? 0, 0);
+  });
+  await test('Normal user can link existing parents through the app save_family RPC', async () => {
+    const ownC = await insertPerson({ name: `LinkParents-${tag}`, sex: 'F', userId: users.find(x=>x.role==='normalD').id });
+    const { error } = await userC.rpc('save_family', {
+      p_person: ownC, p_father: ids.father, p_mother: ids.mother,
+      p_spouse: null, p_spouse_name: '', p_children: []
+    });
     assert.ifError(error);
     const { data, error: readError } = await admin.from('family_children').select('child_id').eq('child_id', ownC);
     assert.ifError(readError); assert.equal(data?.length, 1);
