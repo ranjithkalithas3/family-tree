@@ -9,6 +9,8 @@ on:
       - "package-lock.json"
       - "playwright.config.ts"
       - "tests/**"
+      - "family-tree-database.sql"
+      - "supabase-security-hardening.sql"
       - ".github/workflows/family-tree-qa.yml"
 permissions:
   contents: read
@@ -48,15 +50,47 @@ jobs:
           npm run preview -- --host 127.0.0.1 > /tmp/family-tree-vite.log 2>&1 &
           echo $! > /tmp/family-tree-vite.pid
           npx playwright test
-      - name: Upload QA report and evidence
+      - name: Upload browser report and evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: family-tree-qa-report-${{ github.run_number }}
+          name: family-tree-browser-report-${{ github.run_number }}
           path: |
             playwright-report/
             test-results/
-            FAMILY_TREE_COMPLETE_TEST_REPORT.md
             /tmp/family-tree-vite.log
           if-no-files-found: warn
           retention-days: 14
+
+  isolated-database:
+    name: Disposable local Supabase schema and security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: ^3
+      - name: Initialize an unlinked local Supabase project
+        run: |
+          supabase init
+          mkdir -p supabase/migrations
+          cp family-tree-database.sql supabase/migrations/20261230000000_family_tree_base.sql
+          cp tests/sql/01_public_views.sql supabase/migrations/20261230000001_local_public_views.sql
+          cp supabase-security-hardening.sql supabase/migrations/20261230000002_security_hardening.sql
+      - name: Start disposable local Supabase stack
+        run: supabase start
+      - name: Apply schema only to the local database
+        run: supabase db reset
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Verify local schema and security grants
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f tests/sql/02_verify_schema.sql
+      - name: Stop disposable Supabase stack
+        if: always()
+        run: supabase stop --no-backup
