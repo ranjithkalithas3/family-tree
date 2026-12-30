@@ -361,6 +361,7 @@ try {
     const path = `qa/${runId}/normal.png`;
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l6sAAAAASUVORK5CYII=', 'base64');
     const { error } = await userA.storage.from('photos').upload(path, png, { contentType: 'image/png' });
+    if (!error) storagePaths.add(path);
     assert.ok(error, 'Expected normal-user photo upload to be denied');
   });
   await test('Admin can upload, replace and delete photos; public can view the photo', async () => {
@@ -378,6 +379,7 @@ try {
     assert.ok(replaceDenied, 'Expected normal-user replacement to be denied');
 
     const { error: deleteDenied } = await userA.storage.from('photos').remove([path]);
+    if (!deleteDenied) storagePaths.delete(path);
     assert.ok(deleteDenied, 'Expected normal-user photo deletion to be denied');
 
     const replaced = await fixtureAdmin.storage.from('photos').upload(path, png, { contentType: 'image/png', upsert: true });
