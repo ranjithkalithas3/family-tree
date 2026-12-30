@@ -26,5 +26,19 @@ BEGIN
      OR has_table_privilege('anon','public.public_families','DELETE') THEN
     RAISE EXCEPTION 'Public view write permissions are too broad';
   END IF;
+  IF has_table_privilege('anon','public.persons','SELECT')
+     OR has_table_privilege('authenticated','public.persons','SELECT')
+     OR has_table_privilege('anon','public.families','SELECT')
+     OR has_table_privilege('authenticated','public.family_children','SELECT') THEN
+    RAISE EXCEPTION 'Clients have direct SELECT on raw person/family tables';
+  END IF;
+  IF has_table_privilege('anon','public.change_requests','SELECT')
+     OR has_table_privilege('anon','public.edit_history','SELECT') THEN
+    RAISE EXCEPTION 'Anonymous users can read private workflow tables';
+  END IF;
+  IF NOT has_table_privilege('authenticated','public.change_requests','SELECT')
+     OR NOT has_table_privilege('authenticated','public.edit_history','SELECT') THEN
+    RAISE EXCEPTION 'Authenticated workflow table SELECT grants are missing';
+  END IF;
 END $$;
 SELECT 'local schema and security checks passed' AS result;
