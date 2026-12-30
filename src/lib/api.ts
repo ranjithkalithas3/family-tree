@@ -488,15 +488,17 @@ export async function deletePersonDirect(
   };
 }
 
+// Route person updates through the secure database RPC.
 export async function updatePersonDirect(
   id: string,
   changes: Partial<Person>
 ): Promise<{ error: any }> {
-  return {
-    error: (
-      await supabase.from('persons').update(changes).eq('id', id)
-    ).error,
-  };
+  const { error } = await supabase.rpc('update_person_details', {
+    p_id: id,
+    p_changes: changes,
+  });
+
+  return { error };
 }
 
 export async function createPersonDirect(
