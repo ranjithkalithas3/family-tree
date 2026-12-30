@@ -402,14 +402,14 @@ export async function submitChangeRequest(params: {
   targetId: string | null;
   payload: Record<string, any>;
   summary: string;
-}): Promise<{ error: any }> {
+}): Promise<{ data: { id: string } | null; error: any }> {
   const { data: userData } = await supabase.auth.getUser();
 
   if (!userData.user) {
-    return { error: new Error('Not signed in') };
+    return { data: null, error: new Error('Not signed in') };
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('change_requests')
     .insert({
       requested_by: userData.user.id,
@@ -418,9 +418,14 @@ export async function submitChangeRequest(params: {
       operation: params.operation,
       payload: params.payload,
       summary: params.summary,
-    });
+    })
+    .select('id')
+    .single();
 
-  return { error };
+  return {
+    data: data ? { id: data.id } : null,
+    error,
+  };
 }
 
 export async function approveRequest(

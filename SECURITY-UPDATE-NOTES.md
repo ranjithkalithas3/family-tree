@@ -1,19 +1,34 @@
-# Security update notes
+# Family Tree security release notes
 
-## Included in this update
-- Normal users can no longer directly edit their own person row or immediate-family rows in the UI; eligible edits use the existing admin-approval workflow.
-- SQL migration removes the corresponding direct-update RLS policies.
-- Tamil-name RPC is restricted to admin/super-admin.
-- User directory RPC now exposes all accounts only to super-admin; admins see only admin/super-admin identities.
-- Disabled the ZIP auto-import GitHub Action, which had write permissions and extracted arbitrary ZIP contents into the repository.
+## Safe deployment order
 
-## Deployment order
-1. Back up the Supabase database (and export current RLS policies).
-2. Review `supabase-security-hardening.sql`; run it in Supabase SQL Editor. It does not delete data.
-3. Upload/merge this source ZIP into GitHub and deploy the frontend.
-4. Test as public visitor, normal user, admin and super-admin using separate accounts.
+1. Run `supabase-security-hardening.sql` in the Supabase SQL Editor.
+   - Adds the authenticated claimable-person ID RPC.
+   - Keeps the old claimable view temporarily so the currently deployed frontend continues to work.
+   - Hardens normal-user self-registration and relative creation at approval time.
+   - Aligns edit-form reads with the exact immediate-family permission helper.
+   - Makes public family-tree views read-only and pins SECURITY DEFINER functions that previously used only `search_path=public`.
+2. Merge and deploy this branch. Confirm the GitHub Pages workflow succeeds.
+3. Only after the new frontend is live, run `supabase-security-hardening-cleanup.sql` to remove the legacy claimable-person view.
+4. Re-run the Supabase Security Advisor and verify the claimable-view finding is gone.
 
-## Important limitations
-This is a focused hardening update, not a claim that every security issue is resolved. Public anonymous table reads and public photo URLs still need a coordinated safe-view/private-storage migration. `claim_person` still lacks identity verification. Super-admin Auth user creation/deactivation needs a trusted server-side Edge Function; do not expose a service-role key in Vite/React. Review all SECURITY DEFINER functions before treating the deployment as production-secure.
+## Manual Supabase Auth setting
+
+The Security Advisor reports that leaked-password protection is disabled. Enable it in the Supabase Dashboard under **Authentication → Settings → Password Security** (wording may vary). This is an Auth configuration setting, not part of the SQL migration.
+
+## Role-based verification
+
+- Public visitor: can view public family-tree fields and photos, but cannot read notes, emails, account IDs, edit history, or change requests.
+- Normal user: can edit their own record and unclaimed immediate family (parents, spouse, children); cannot edit account-linked relatives, siblings, grandchildren, or unrelated people.
+- Normal user: can add spouse and children; can link parents only by selecting existing people; cannot create parent records during parent linking.
+- Admin: can manage family records and approve/decline requests, but cannot change user roles.
+- Super Admin: can manage roles and perform GEDCOM import.
+- Normal user cannot create orphan person records or add private notes/photos through the relative-creation request flow.
+
+## Validation status
+
+- The SQL migration was executed inside a transaction and rolled back to validate syntax and the live-function patch logic. Production data and schema were not changed by that test.
+- The latest known successful main-branch build is GitHub Actions run #26.
+- This branch still needs a real build check before merging.
 
 Never commit `.env`, Supabase service-role keys, database passwords, or access tokens.

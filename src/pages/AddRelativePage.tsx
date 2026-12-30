@@ -2,10 +2,10 @@
 import DateInput from '../components/DateInput';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { submitChangeRequest, approveRequest } from '../lib/api';
 import type { Person } from '../lib/types';
+import { supabase } from '../lib/supabase';
 
 export default function AddRelativePage() {
   const { id: anchorId } = useParams<{ id: string }>();
@@ -26,7 +26,6 @@ export default function AddRelativePage() {
     sex: 'U',
     birth_date: '',
     birth_place: '',
-    notes: '',
   });
 
   const [busy, setBusy] = useState(false);
@@ -104,14 +103,13 @@ export default function AddRelativePage() {
       sex: form.sex,
       birth_date: form.birth_date || null,
       birth_place: form.birth_place || null,
-      notes: form.notes || null,
       relationship: {
         kind: relationship,
         anchor_id: anchorId,
       },
     };
 
-    const { error: submitError } = await submitChangeRequest({
+    const { data: requestData, error: submitError } = await submitChangeRequest({
       operation: 'create',
       targetType: 'person',
       targetId: null,
@@ -126,37 +124,18 @@ export default function AddRelativePage() {
     }
 
     if (role === 'admin' || role === 'super_admin') {
-      const { data: userData } = await supabase.auth.getUser();
+      if (!requestData?.id) {
+        setError('The request was submitted, but its ID could not be retrieved. Please review it from the admin page.');
+        setBusy(false);
+        return;
+      }
 
-      const userId = userData.user?.id;
+      const { error: approvalError } = await approveRequest(requestData.id);
 
-      if (userId) {
-        const { data: latest, error: requestError } =
-          await supabase
-            .from('change_requests')
-            .select('id')
-            .eq('requested_by', userId)
-            .eq('status', 'pending')
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .single();
-
-        if (requestError) {
-          setError(requestError.message);
-          setBusy(false);
-          return;
-        }
-
-        if (latest) {
-          const { error: approvalError } =
-            await approveRequest(latest.id);
-
-          if (approvalError) {
-            setError(approvalError.message);
-            setBusy(false);
-            return;
-          }
-        }
+      if (approvalError) {
+        setError(approvalError.message);
+        setBusy(false);
+        return;
       }
     }
 
@@ -245,11 +224,6 @@ export default function AddRelativePage() {
             onChange={e => set('birth_place', e.target.value)}
           />
 
-          <label>Notes</label>
-          <textarea
-            value={form.notes}
-            onChange={e => set('notes', e.target.value)}
-          />
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
