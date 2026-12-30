@@ -7,7 +7,12 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit=EXCLUDED.file_size_limit,
   allowed_mime_types=EXCLUDED.allowed_mime_types;
 
+-- The local migration connection is not automatically a member of the
+-- storage table owner role. Grant membership in this disposable local DB
+-- so the following policy DDL runs as the actual table owner.
+GRANT supabase_storage_admin TO postgres;
 SET ROLE supabase_storage_admin;
+
 DROP POLICY IF EXISTS "Admins upload family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins replace family photos" ON storage.objects;
 DROP POLICY IF EXISTS "Admins delete family photos" ON storage.objects;
