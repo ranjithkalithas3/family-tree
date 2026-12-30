@@ -17,3 +17,9 @@ FROM public.family_children;
 
 GRANT SELECT ON public.public_persons, public.public_families,
                 public.public_family_children TO anon, authenticated;
+
+-- Match the deployed API grant model: clients read public views, not raw person/family tables.
+REVOKE SELECT ON public.user_roles, public.persons, public.families,
+                public.family_children FROM anon, authenticated;
+REVOKE SELECT ON public.change_requests, public.edit_history FROM anon;
+GRANT SELECT ON public.change_requests, public.edit_history TO authenticated;
