@@ -646,6 +646,9 @@ export default function PersonPage() {
               data.familyChildren,
               data.persons
             );
+            const myParentIds = new Set(parents.map(parent => parent.id));
+            const sharedParents = their.filter(parent => myParentIds.has(parent.id)).length;
+            const siblingType = sharedParents >= 2 ? 'Full sibling' : sharedParents === 1 ? 'Half sibling' : 'Sibling';
 
             return (
               <div key={p.id}>
@@ -658,6 +661,7 @@ export default function PersonPage() {
                     padding: '0 10px',
                   }}
                 >
+                  <strong>{siblingType}</strong>{their.length > 0 && ' · '}
                   {their
                     .map(
                       x =>
