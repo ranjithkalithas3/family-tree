@@ -327,7 +327,7 @@ export default function PersonPage() {
     actionLock.current = true;
     if (
       !(await ask(
-        `Unlink ${what} "${p.given_name} ${p.surname}"?\n\nOnly the connection is removed. Both people stay in the tree.`,
+        `Unlink ${what} "${p.given_name} ${p.surname ?? ''}"?\n\nOnly the connection is removed. Both people stay in the tree.`,
         '',
         'Unlink'
       ))
@@ -453,7 +453,7 @@ export default function PersonPage() {
   async function handleProposeDelete() {
     if (
       !confirm(
-        `Propose deletion of "${person!.given_name} ${person!.surname}"?`
+        `Propose deletion of "${person!.given_name} ${person!.surname ?? ''}"?`
       )
     ) return;
 
@@ -464,7 +464,7 @@ export default function PersonPage() {
       targetType: 'person',
       targetId: person!.id,
       payload: { id: person!.id },
-      summary: `Delete person: ${person!.given_name} ${person!.surname}`,
+      summary: `Delete person: ${person!.given_name} ${person!.surname ?? ''}`,
     });
 
     setBusy(false);
@@ -706,7 +706,7 @@ export default function PersonPage() {
                   {their
                     .map(
                       x =>
-                        `${x.sex === 'M' ? 'Father' : x.sex === 'F' ? 'Mother' : 'Parent'}: ${x.given_name} ${x.surname}`
+                        `${x.sex === 'M' ? 'Father' : x.sex === 'F' ? 'Mother' : 'Parent'}: ${x.given_name} ${x.surname ?? ''}`
                     )
                     .join(' · ')}
                 </div>
@@ -801,7 +801,7 @@ export default function PersonPage() {
 
                 {other && (
                   <small>
-                    {`${p.sex === 'M' ? 'Son' : p.sex === 'F' ? 'Daughter' : 'Child'} of ${other.given_name} ${other.surname}`}
+                    {`${p.sex === 'M' ? 'Son' : p.sex === 'F' ? 'Daughter' : 'Child'} of ${other.given_name} ${other.surname ?? ''}`}
                   </small>
                 )}
 
@@ -884,7 +884,7 @@ export default function PersonPage() {
                 )
                   .map(
                     x =>
-                      `${x.sex === 'M' ? 'Father' : x.sex === 'F' ? 'Mother' : 'Parent'}: ${x.given_name} ${x.surname}`
+                      `${x.sex === 'M' ? 'Father' : x.sex === 'F' ? 'Mother' : 'Parent'}: ${x.given_name} ${x.surname ?? ''}`
                   )
                   .join(' · ')}
               </div>
