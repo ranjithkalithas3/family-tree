@@ -104,6 +104,22 @@ label { display: block; font-size: 0.85rem; font-weight: 600; color: #475569; ma
   transition: background 0.1s;
 }
 .search-results button:hover { background: #f1f5f9; }
+.search-results.search-empty {
+  display: block;
+  position: absolute;
+  z-index: 30;
+  min-height: 44px;
+  padding: 12px 14px;
+  background: #fff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 1;
+  visibility: visible;
+  text-align: left;
+}
 
 .badge {
   background: var(--danger); color: #fff;
