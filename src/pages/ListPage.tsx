@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { loadAllData } from '../lib/api';
 import { Data, fullName } from '../components/PersonSelect';
@@ -23,6 +23,7 @@ export default function ListPage() {
   const isAdmin = role === 'admin' || role === 'super_admin';
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkLock = useRef(false);
   const [bulkMessage, setBulkMessage] = useState('');
   const [auditRows, setAuditRows] = useState<any[]>([]);
   const issue = searchParams.get('issue') ?? '';
@@ -68,22 +69,25 @@ export default function ListPage() {
   const selectedVisibleCount = people.filter(p => selectedIds.includes(p.id)).length;
   async function bulkDelete() {
     const chosen = people.filter(p => selectedIds.includes(p.id));
-    if (!chosen.length || bulkBusy) return;
-    const preview = chosen.map(fullName).join('\n');
-    if (!window.confirm('Permanently delete ' + chosen.length + ' selected people? Related family links will be removed.\n\n' + preview + '\n\nAn audit snapshot will be retained.')) return;
-    if (!await ask('Type DELETE to permanently delete these ' + chosen.length + ' people. This cannot be undone from the app.', 'DELETE', 'Delete selected people')) return;
-    setBulkBusy(true); setBulkMessage('');
+    if (!chosen.length || bulkBusy || bulkLock.current) return;
+    bulkLock.current = true;
     try {
-      const { data: result, error } = await supabase.rpc('admin_bulk_delete_people', { p_person_ids: chosen.map(p => p.id) });
-      if (error) throw error;
-      setBulkMessage('Deleted ' + Number(result?.deleted_count ?? chosen.length) + ' people. An audit record was saved.');
-      setSelectedIds([]);
-      await reload();
-      const { data: rows } = await supabase.from('person_delete_audit').select('id,deleted_count,created_at,deleted_people').order('created_at', { ascending: false }).limit(10);
-      setAuditRows(rows ?? []);
-    } catch (error) {
-      setBulkMessage(error instanceof Error ? error.message : 'Bulk deletion failed. Refresh and try again.');
-    } finally { setBulkBusy(false); }
+      const preview = chosen.map(fullName).join('\n');
+      if (!window.confirm('Permanently delete ' + chosen.length + ' selected people? Related family links will be removed.\n\n' + preview + '\n\nAn audit snapshot will be retained.')) return;
+      if (!await ask('Type DELETE to permanently delete these ' + chosen.length + ' people. This cannot be undone from the app.', 'DELETE', 'Delete selected people')) return;
+      setBulkBusy(true); setBulkMessage('');
+      try {
+        const { data: result, error } = await supabase.rpc('admin_bulk_delete_people', { p_person_ids: chosen.map(p => p.id) });
+        if (error) throw error;
+        setBulkMessage('Deleted ' + Number(result?.deleted_count ?? chosen.length) + ' people. An audit record was saved.');
+        setSelectedIds([]);
+        await reload();
+        const { data: rows } = await supabase.from('person_delete_audit').select('id,deleted_count,created_at,deleted_people').order('created_at', { ascending: false }).limit(10);
+        setAuditRows(rows ?? []);
+      } catch (error) {
+        setBulkMessage(error instanceof Error ? error.message : 'Bulk deletion failed. Refresh and try again.');
+      } finally { setBulkBusy(false); }
+    } finally { bulkLock.current = false; }
   }
 
   return (
