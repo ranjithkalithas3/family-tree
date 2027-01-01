@@ -65,6 +65,7 @@ export default function ListPage() {
 
   const visibleIds = people.map(p => p.id);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedIds.includes(id));
+  const selectedVisibleCount = people.filter(p => selectedIds.includes(p.id)).length;
   async function bulkDelete() {
     const chosen = people.filter(p => selectedIds.includes(p.id));
     if (!chosen.length || bulkBusy) return;
@@ -92,9 +93,9 @@ export default function ListPage() {
       <input placeholder="Search" value={q} onChange={e => { setQ(e.target.value); setSearchParams(e.target.value ? { q: e.target.value } : {}); }} />
       {!families && isAdmin && <section className="bulk-delete-panel" aria-label="Admin bulk delete">
         <label><input type="checkbox" checked={allVisibleSelected} onChange={e => setSelectedIds(e.target.checked ? visibleIds : [])} /> Select all {people.length} visible people</label>
-        <button type="button" className="btn danger sm" disabled={bulkBusy || selectedIds.length === 0} onClick={bulkDelete}>{bulkBusy ? 'Deleting…' : 'Delete selected (' + selectedIds.length + ')'}</button>
+        <button type="button" className="btn danger sm" disabled={bulkBusy || selectedVisibleCount === 0} onClick={bulkDelete}>{bulkBusy ? 'Deleting…' : 'Delete selected (' + selectedVisibleCount + ')'}</button>
         {bulkMessage && <p role="status" className="empty-state">{bulkMessage}</p>}
-      </section>
+      </section>}
       {!families && <label className="incomplete-toggle"><input type="checkbox" checked={showIncomplete} onChange={e => setShowIncomplete(e.target.checked)} /> Show incomplete records (unknown gender, missing generation, or no family links)</label>}
       {!families && <div className="list-filters"><select aria-label="Filter by generation" value={only} onChange={e => setOnly(+e.target.value)}>
         <option value={0}>All generations</option>
