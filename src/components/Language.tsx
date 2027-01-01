@@ -24,7 +24,8 @@ export default function Language() {
       const res: any = await supabase.from('public_persons').select('given_name,surname,given_name_ta,surname_ta');
       if (stopped) return;
       const names = new Set<string>();
-      const saved: [string, string][] =      for (const p of res.data ?? []) {
+      const saved: [string, string][] = [];
+      for (const p of res.data ?? []) {
         if (p.given_name_ta && p.given_name && !/[A-Za-z]/.test(p.given_name_ta))
           saved.push([p.given_name, p.given_name_ta]);
         if (p.surname_ta && p.surname && !/[A-Za-z]/.test(p.surname_ta))
