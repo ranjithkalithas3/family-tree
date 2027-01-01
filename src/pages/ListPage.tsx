@@ -73,8 +73,7 @@ export default function ListPage() {
     bulkLock.current = true;
     try {
       const preview = chosen.map(fullName).join('\n');
-      if (!window.confirm('Permanently delete ' + chosen.length + ' selected people? Related family links will be removed.\n\n' + preview + '\n\nAn audit snapshot will be retained.')) return;
-      if (!await ask('Type DELETE to permanently delete these ' + chosen.length + ' people. This cannot be undone from the app.', 'DELETE', 'Delete selected people')) return;
+      if (!await ask('Permanently delete ' + chosen.length + ' selected people? Related family links will be removed.\n\n' + preview + '\n\nAn audit snapshot will be retained.\n\nType DELETE to confirm. This cannot be undone from the app.', 'DELETE', 'Delete selected people')) return;
       setBulkBusy(true); setBulkMessage('');
       try {
         const { data: result, error } = await supabase.rpc('admin_bulk_delete_people', { p_person_ids: chosen.map(p => p.id) });
