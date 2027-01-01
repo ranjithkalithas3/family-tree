@@ -58,10 +58,10 @@ export default function Layout() {
         <div className="header-user">
           <Language />
           {isLoggedIn && canApprove(role) && pendingCount > 0 && (
-            <Link to="/change-requests" className="badge admin">{pendingCount}</Link>
+            <Link to="/change-requests" className="badge admin" aria-label={`${pendingCount} pending approvals`}>{pendingCount}</Link>
           )}
           {isLoggedIn && myPendingCount > 0 && (
-            <Link to="/home" className="badge">{myPendingCount}</Link>
+            <Link to="/home" className="badge" aria-label={`${myPendingCount} of your request notifications`}>{myPendingCount}</Link>
           )}
           {isLoggedIn ? (
             <>
