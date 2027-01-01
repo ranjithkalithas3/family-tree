@@ -290,7 +290,7 @@ export default function LinkParentsPage() {
     ].filter(Boolean);
 
     try {
-      if (namesToCheck.length && !(await okToCreate(namesToCheck))) {
+      if (namesToCheck.length && !(await okToCreate(namesToCheck, id => navigate(`/person/${id}`)))) {
         return;
       }
     } catch (e: any) {
