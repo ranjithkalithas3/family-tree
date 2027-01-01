@@ -6,6 +6,10 @@ export function ask(text: string, requireWord = '', okLabel = 'OK', cancel = tru
     back.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><p></p><input autocapitalize="characters"><div class="action-row"><button type="button" class="btn"></button><button type="button" class="btn secondary">Cancel</button></div></div>';
     const input = back.querySelector('input')!;
     const [ok, no] = Array.from(back.querySelectorAll('button'));
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.autocapitalize = 'characters';
+    input.setAttribute('aria-label', requireWord ? `Type ${requireWord} to confirm` : 'Confirmation input');
     back.querySelector('p')!.textContent = text;
     back.querySelector('p')!.style.whiteSpace = 'pre-wrap';
     ok.textContent = okLabel;
@@ -19,7 +23,12 @@ export function ask(text: string, requireWord = '', okLabel = 'OK', cancel = tru
     window.addEventListener('hashchange', leave);
     ok.onclick = () => close(true);
     no.onclick = () => close(false);
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !ok.disabled) { event.preventDefault(); close(true); }
+      if (event.key === 'Escape') { event.preventDefault(); close(false); }
+    });
     document.body.appendChild(back);
+    if (requireWord) input.focus(); else ok.focus();
   });
 }
 
