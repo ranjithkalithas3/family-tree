@@ -22,7 +22,12 @@ export default function AddPersonPage() {
     e.preventDefault();
     if (!user) return;
     if (!form.given_name.trim()) { setError('Please enter the given name'); return; }
-    if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
+    try {
+      if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
+    } catch (e: any) {
+      setError(e?.message || 'Unable to check for duplicate names.');
+      return;
+    }
     setBusy(true); setError('');
     const values = { ...form, sex: form.sex as 'M' | 'F' | 'U', birth_date: form.birth_date || null, birth_place: form.birth_place || null, notes: form.notes || null };
     if (role === 'admin' || role === 'super_admin') {
@@ -57,7 +62,7 @@ export default function AddPersonPage() {
       <form onSubmit={handleCreate}>
         <div className="card" onInput={() => setError('')}>
           <label>Given name *</label>
-          <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.given_name} onChange={e => set('given_name', e.target.value)} />
+          <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.given_name} onChange={e => set('given_name', e.target.value)} required />
           <label>Surname</label>
           <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.surname} onChange={e => set('surname', e.target.value)} />
           <label>Sex</label>
@@ -72,7 +77,7 @@ export default function AddPersonPage() {
           <textarea value={form.notes} onChange={e => set('notes', e.target.value)} />
         </div>
         {(role === 'admin' || role === 'super_admin') && <><label>Photo (optional)</label><PhotoCrop onChange={setPhoto} /></>}
-          {error && <div className="error-msg">{error}</div>}
+
           <div style={{ display: 'flex', gap: 8 }}>
           <button type="submit" className="btn success" disabled={busy}>{busy ? 'Creating...' : 'Add person'}</button>
           <button type="button" className="btn secondary" onClick={() => navigate('/tree')}>Cancel</button>
