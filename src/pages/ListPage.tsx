@@ -4,6 +4,9 @@ import { loadAllData } from '../lib/api';
 import { Data, fullName } from '../components/PersonSelect';
 import { generationsOf } from '../lib/family';
 import type { Person } from '../lib/types';
+import { useAuth } from '../context/AuthContext';
+import { ask } from '../lib/dialog';
+import { supabase } from '../lib/supabase';
 
 const nth = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n < 4 ? n : 0]}`;
 const link = (p: Person) => <Link to={`/person/${p.id}`}>{fullName(p)}</Link>;
@@ -16,8 +19,16 @@ export default function ListPage() {
   const [only, setOnly] = useState(0);
   const [connection, setConnection] = useState('all');
   const [showIncomplete, setShowIncomplete] = useState(false);
+  const { role } = useAuth();
+  const isAdmin = role === 'admin' || role === 'super_admin';
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState('');
+  const [auditRows, setAuditRows] = useState<any[]>([]);
   const issue = searchParams.get('issue') ?? '';
-  useEffect(() => { loadAllData().then(setData); }, []);
+  async function reload() { setData(await loadAllData()); }
+  useEffect(() => { void reload(); }, []);
+  useEffect(() => { if (isAdmin) void supabase.from('person_delete_audit').select('id,deleted_count,created_at,deleted_people').order('created_at', { ascending: false }).limit(10).then(({data}) => setAuditRows(data ?? [])); }, [isAdmin, bulkBusy]);
   useEffect(() => { setQ(searchParams.get('q') ?? ''); }, [searchParams]);
   if (!data) return <div>Loading...</div>;
   const gen = generationsOf(data);
@@ -52,11 +63,38 @@ export default function ListPage() {
       && (connection === 'all' || (connection === 'connected' ? connectedIds.has(p.id) : !connectedIds.has(p.id)));
   }).sort((a, b) => (gen.get(a.id) ?? 0) - (gen.get(b.id) ?? 0));
 
+  const visibleIds = people.map(p => p.id);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedIds.includes(id));
+  async function bulkDelete() {
+    const chosen = people.filter(p => selectedIds.includes(p.id));
+    if (!chosen.length || bulkBusy) return;
+    const preview = chosen.map(fullName).join('\n');
+    if (!window.confirm('Permanently delete ' + chosen.length + ' selected people? Related family links will be removed.\n\n' + preview + '\n\nAn audit snapshot will be retained.')) return;
+    if (!await ask('Type DELETE to permanently delete these ' + chosen.length + ' people. This cannot be undone from the app.', 'DELETE', 'Delete selected people')) return;
+    setBulkBusy(true); setBulkMessage('');
+    try {
+      const { data: result, error } = await supabase.rpc('admin_bulk_delete_people', { p_person_ids: chosen.map(p => p.id) });
+      if (error) throw error;
+      setBulkMessage('Deleted ' + Number(result?.deleted_count ?? chosen.length) + ' people. An audit record was saved.');
+      setSelectedIds([]);
+      await reload();
+      const { data: rows } = await supabase.from('person_delete_audit').select('id,deleted_count,created_at,deleted_people').order('created_at', { ascending: false }).limit(10);
+      setAuditRows(rows ?? []);
+    } catch (error) {
+      setBulkMessage(error instanceof Error ? error.message : 'Bulk deletion failed. Refresh and try again.');
+    } finally { setBulkBusy(false); }
+  }
+
   return (
     <div className="card">
       <h2>{families ? `Families (${couples.length})` : `People (${people.length})`}</h2>
       {issue && <p>Data quality filter: <strong>{({ 'missing-surname': 'Missing surname', 'unknown-sex': 'Unknown gender', 'missing-birth-date': 'Missing birth date', unconnected: 'Unconnected people' } as Record<string, string>)[issue] ?? 'Unknown filter'}</strong> · <Link to="/list/people">Clear filter</Link></p>}
       <input placeholder="Search" value={q} onChange={e => { setQ(e.target.value); setSearchParams(e.target.value ? { q: e.target.value } : {}); }} />
+      {!families && isAdmin && <section className="bulk-delete-panel" aria-label="Admin bulk delete">
+        <label><input type="checkbox" checked={allVisibleSelected} onChange={e => setSelectedIds(e.target.checked ? visibleIds : [])} /> Select all {people.length} visible people</label>
+        <button type="button" className="btn danger sm" disabled={bulkBusy || selectedIds.length === 0} onClick={bulkDelete}>{bulkBusy ? 'Deleting…' : 'Delete selected (' + selectedIds.length + ')'}</button>
+        {bulkMessage && <p role="status" className="empty-state">{bulkMessage}</p>}
+      </section>
       {!families && <label className="incomplete-toggle"><input type="checkbox" checked={showIncomplete} onChange={e => setShowIncomplete(e.target.checked)} /> Show incomplete records (unknown gender, missing generation, or no family links)</label>}
       {!families && <div className="list-filters"><select aria-label="Filter by generation" value={only} onChange={e => setOnly(+e.target.value)}>
         <option value={0}>All generations</option>
@@ -65,16 +103,23 @@ export default function ListPage() {
       {(families ? couples : people).length === 0 && <p className="empty-state">No matching people. Clear the search or adjust the filters.</p>}
       <div style={{ overflowX: 'auto' }}>
         <table className="list-table">
-          <thead><tr>{(families ? ['S.No', 'Husband', 'Wife'] : ['S.No', 'Name', 'Gender', 'Gen']).map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{(families ? ['S.No', 'Husband', 'Wife'] : ['Select', 'S.No', 'Name', 'Gender', 'Gen']).map(h => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>
             {families
               ? couples.map((c, i) => <tr key={c.husband.id + c.wife.id}><td>{i + 1}</td><td>{link(c.husband)}</td>
                   <td>{link(c.wife)}{c.order && <small> ({c.order})</small>}</td></tr>)
-              : people.map((p, i) => <tr key={p.id}><td>{i + 1}</td><td>{link(p)}</td>
+              : people.map((p, i) => <tr key={p.id}><td>{isAdmin && <input type="checkbox" aria-label={'Select ' + fullName(p)} checked={selectedIds.includes(p.id)} onChange={e => setSelectedIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))} />}</td><td>{i + 1}</td><td>{link(p)}</td>
                   <td>{p.sex === 'M' ? 'Male' : p.sex === 'F' ? 'Female' : '—'}</td><td>{connectedIds.has(p.id) ? (gen.get(p.id)! + 1) : '—'}</td></tr>)}
           </tbody>
         </table>
       </div>
+      {isAdmin && auditRows.length > 0 && <section className="card" aria-label="Recent deletion audit">
+        <h3>Recent bulk-delete audit</h3>
+        {auditRows.map(entry => {
+          const names = (entry.deleted_people ?? []).map((person: any) => [person.given_name, person.surname].filter(Boolean).join(' ')).filter(Boolean);
+          return <details key={entry.id} className="request-row"><summary>{entry.deleted_count} people · {new Date(entry.created_at).toLocaleString()}</summary><p>{names.join(', ')}</p><small>Audit ID: {entry.id}</small></details>;
+        })}
+      </section>
     </div>
   );
 }
