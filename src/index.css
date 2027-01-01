@@ -178,10 +178,12 @@ label { display: block; font-size: 0.85rem; font-weight: 600; color: #475569; ma
   box-shadow: inset 0 1px 4px rgba(15, 23, 42, 0.03);
 }
 .tree-hint {
-  position: absolute; bottom: 12px; left: 12px;
+  position: absolute; bottom: 12px; left: 12px; right: 66px;
+  max-width: calc(100% - 90px);
   background: rgba(15, 23, 42, 0.85); color: #fff;
   font-size: 0.75rem; padding: 6px 12px; border-radius: 8px;
   pointer-events: none; backdrop-filter: blur(6px);
+  overflow-wrap: anywhere;
 }
 
 .tree-link {
@@ -298,7 +300,11 @@ label { display: block; font-size: 0.85rem; font-weight: 600; color: #475569; ma
   .login-card { padding: 32px 24px; }
 }
 .tree-container { position: relative; }
-.tree-actions { position: fixed; z-index: 50; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: #fff; color: #0f172a; padding: 10px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+.tree-actions { position: fixed; z-index: 50; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: #fff; color: #0f172a; padding: 10px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.2); max-height: 35vh; overflow-y: auto; }
+@media (max-width: 720px) {
+  .tree-actions { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .tree-hint { font-size: 0.65rem; line-height: 1.25; padding: 5px 8px; }
+}
 input[type=date] { width: 100%; min-height: 42px; }
 .option { display: block; width: 100%; text-align: left; padding: 10px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; }
 .picked { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
