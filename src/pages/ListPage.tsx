@@ -103,7 +103,7 @@ export default function ListPage() {
       {(families ? couples : people).length === 0 && <p className="empty-state">No matching people. Clear the search or adjust the filters.</p>}
       <div style={{ overflowX: 'auto' }}>
         <table className="list-table">
-          <thead><tr>{(families ? ['S.No', 'Husband', 'Wife'] : ['Select', 'S.No', 'Name', 'Gender', 'Gen']).map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{(families ? ['S.No', 'Husband', 'Wife'] : [...(isAdmin ? ['Select'] : []), 'S.No', 'Name', 'Gender', 'Gen']).map(h => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>
             {families
               ? couples.map((c, i) => <tr key={c.husband.id + c.wife.id}><td>{i + 1}</td><td>{link(c.husband)}</td>
