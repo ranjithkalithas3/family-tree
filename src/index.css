@@ -735,3 +735,12 @@ button, .btn, .nav-link, input, select, textarea {
 .search-view-all { display: block; text-align: left; width: 100%; padding: 10px 12px; border: 0; border-top: 1px solid #e2e8f0; background: #f8fafc; color: #0f172a; font-weight: 600; }
 .unconnected-people-list { columns: 2; padding-left: 20px; }
 @media (max-width: 480px) { .unconnected-people-list { columns: 1; } }
+
+/* Avoid overlapping the tree hint with the contextual person action bar. */
+.tree-container:has(.tree-actions) .tree-hint { display: none; }
+.tree-controls { pointer-events: none; }
+.tree-controls button { pointer-events: auto; }
+@media (max-width: 380px) {
+  .tree-hint { left: 6px; right: 56px; max-width: none; font-size: 0.6rem; padding: 5px 6px; }
+  .tree-controls { right: 6px; }
+}
