@@ -192,6 +192,7 @@ export default function AddMePage() {
           <label>Given name *</label>
           <input
             autoComplete="off"
+            autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
             value={form.given_name}
@@ -201,6 +202,7 @@ export default function AddMePage() {
           <label>Surname</label>
           <input
             autoComplete="off"
+            autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
             value={form.surname}
