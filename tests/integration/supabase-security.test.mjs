@@ -306,6 +306,14 @@ try {
     assert.ifError(personError);
     assert.equal(stillThere?.length, 2, 'Denied request must not delete people');
   });
+  await test('Admin bulk deletion refuses people linked to login accounts', async () => {
+    const { error } = await adminUser.rpc('admin_bulk_delete_people', { p_person_ids: [ids.b] });
+    assert.ok(error, 'Expected linked login person to be protected from bulk deletion');
+    const { data, error: readError } = await admin.from('persons').select('id,user_id').eq('id', ids.b).single();
+    assert.ifError(readError);
+    assert.equal(data.id, ids.b);
+    assert.equal(data.user_id, users.find(x => x.role === 'normalB').id);
+  });
   await test('Admin bulk deletion is atomic and writes a readable audit snapshot', async () => {
     const bulkOne = await insertPerson({ name: 'BulkAuditOne-' + tag, sex: 'M' });
     const bulkTwo = await insertPerson({ name: 'BulkAuditTwo-' + tag, sex: 'F' });
