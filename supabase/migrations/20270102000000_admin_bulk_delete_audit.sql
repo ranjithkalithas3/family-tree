@@ -34,9 +34,9 @@ BEGIN
     RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501';
   END IF;
 
-  SELECT array_agg(DISTINCT id ORDER BY id)
+  SELECT array_agg(DISTINCT person_id ORDER BY person_id)
     INTO v_ids
-    FROM unnest(COALESCE(p_person_ids, ARRAY[]::UUID[])) AS id;
+    FROM unnest(COALESCE(p_person_ids, ARRAY[]::UUID[])) AS selected(person_id);
 
   IF v_ids IS NULL OR cardinality(v_ids) = 0 THEN
     RAISE EXCEPTION 'Select at least one person';
