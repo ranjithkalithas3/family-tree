@@ -21,3 +21,47 @@ export function ask(text: string, requireWord = '', okLabel = 'OK', cancel = tru
     document.body.appendChild(back);
   });
 }
+
+
+// Present distinct post-action choices without overloading Cancel.
+export function choose(
+  message: string,
+  actions: { label: string; value: string }[]
+): Promise<string | null> {
+  return new Promise(resolve => {
+    const back = document.createElement('div');
+    back.className = 'modal-back';
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    const paragraph = document.createElement('p');
+    paragraph.textContent = message;
+    const row = document.createElement('div');
+    row.className = 'action-row';
+    const close = (value: string | null) => {
+      back.remove();
+      window.removeEventListener('hashchange', leave);
+      resolve(value);
+    };
+    const leave = () => close(null);
+    actions.forEach((action, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = index === 0 ? 'btn' : 'btn secondary';
+      button.textContent = action.label;
+      button.addEventListener('click', () => close(action.value), { once: true });
+      row.appendChild(button);
+    });
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn secondary';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => close(null), { once: true });
+    row.appendChild(cancel);
+    modal.append(paragraph, row);
+    back.appendChild(modal);
+    window.addEventListener('hashchange', leave);
+    document.body.appendChild(back);
+  });
+}
