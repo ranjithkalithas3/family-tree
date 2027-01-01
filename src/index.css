@@ -747,3 +747,5 @@ button, .btn, .nav-link, input, select, textarea {
 
 .incomplete-toggle { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; color: #334155; font-size: 0.9rem; line-height: 1.4; }
 .incomplete-toggle input { width: auto; flex: 0 0 auto; margin-top: 3px; }
+
+.empty-state { color: #334155; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; line-height: 1.5; }
