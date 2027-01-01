@@ -744,3 +744,6 @@ button, .btn, .nav-link, input, select, textarea {
   .tree-hint { left: 6px; right: 56px; max-width: none; font-size: 0.6rem; padding: 5px 6px; }
   .tree-controls { right: 6px; }
 }
+
+.incomplete-toggle { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; color: #334155; font-size: 0.9rem; line-height: 1.4; }
+.incomplete-toggle input { width: auto; flex: 0 0 auto; margin-top: 3px; }
