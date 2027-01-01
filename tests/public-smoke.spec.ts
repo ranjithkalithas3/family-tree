@@ -59,6 +59,7 @@ test('unknown routes safely return to the public tree', async ({ page }) => {
 });
 
 import { parseGedcom } from '../src/gedcom/parser';
+import { toTamil, remember } from '../src/lib/tamil';
 
 test('GEDCOM parser reads individuals, dates, places and family links', async () => {
   const parsed = parseGedcom([
@@ -76,6 +77,13 @@ test('GEDCOM parser reads individuals, dates, places and family links', async ()
   expect(parsed.individuals.get('@I2@')?.deceased).toBe(true);
   expect(parsed.families.get('@F1@')?.children).toEqual(['@I3@']);
   expect(parsed.families.get('@F1@')?.marriagePlace).toBe('Madurai');
+});
+
+test('Tamil transliteration preserves multi-word spacing and known surnames', async () => {
+  expect(toTamil('Kali Nadar')).toBe('காளி நாடார்');
+  expect(toTamil('Kali   Nadar')).toBe('காளி   நாடார்');
+  remember([{ en: 'QA Manual Name', ta: 'சோதனை கைமுறை பெயர்' }]);
+  expect(toTamil('QA Manual Name')).toBe('சோதனை கைமுறை பெயர்');
 });
 
 test('GEDCOM parser accepts BOM and flattened records', async () => {
