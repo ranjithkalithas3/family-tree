@@ -225,7 +225,7 @@ export default function PersonPage() {
       ? `Delete ${ids.length} people including all descendants?`
       : `Delete only "${label(p)}"? Their descendants will remain as people.`;
 
-    if (!(await ask(text + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) return;
+    if (!(await ask(text + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) { actionLock.current = false; return; }
 
     setBusy(true);
     setMsg('');
@@ -420,7 +420,7 @@ export default function PersonPage() {
       ? `Delete the person and all ${descendants.size} descendants (${ids.length} people)?`
       : `Delete only "${label(person!)}"? Any children and descendants will remain as people; only this person's relationships will be removed.`;
 
-    if (!(await ask(preview + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) return;
+    if (!(await ask(preview + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) { actionLock.current = false; return; }
 
     setBusy(true);
     setMsg('');
