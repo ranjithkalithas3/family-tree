@@ -52,9 +52,9 @@ export default function AddPersonPage() {
       <form onSubmit={handleCreate}>
         <div className="card" onInput={() => setError('')}>
           <label>Given name *</label>
-          <input autoComplete="off" autoCorrect="off" spellCheck={false} value={form.given_name} onChange={e => set('given_name', e.target.value)} />
+          <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.given_name} onChange={e => set('given_name', e.target.value)} />
           <label>Surname</label>
-          <input autoComplete="off" autoCorrect="off" spellCheck={false} value={form.surname} onChange={e => set('surname', e.target.value)} />
+          <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.surname} onChange={e => set('surname', e.target.value)} />
           <label>Sex</label>
           <select value={form.sex} onChange={e => set('sex', e.target.value)}>
             <option value="U">Unknown</option><option value="M">Male</option><option value="F">Female</option>
