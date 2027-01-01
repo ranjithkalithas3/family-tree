@@ -196,11 +196,32 @@ export default function PersonPage() {
       return;
     }
 
-    const text =
-      `Delete only ${what} "${label(p)}"? Their descendants will remain.` +
-      '\n\nType DELETE to confirm:';
+    const descendants = new Map<string, Person>();
+    const queue = [p.id];
+    while (queue.length) {
+      const parentId = queue.shift()!;
+      const familyIds = data!.families
+        .filter(f => f.husband_id === parentId || f.wife_id === parentId)
+        .map(f => f.id);
+      for (const link of data!.familyChildren) {
+        if (!familyIds.includes(link.family_id) || descendants.has(link.child_id) || link.child_id === p.id) continue;
+        const child = data!.persons.find(person => person.id === link.child_id);
+        if (!child) continue;
+        descendants.set(child.id, child);
+        queue.push(child.id);
+      }
+    }
+    const deleteSubtree = descendants.size > 0 && window.confirm(
+      \`Delete "\${label(p)}" and the entire descendant subtree?\n\n\` +
+      \`\${descendants.size + 1} people: \${[label(p), ...Array.from(descendants.values()).map(label)].join(', ')}\n\n\` +
+      'Choose OK for the full subtree, or Cancel to delete only this person.'
+    );
+    const ids = deleteSubtree ? [p.id, ...Array.from(descendants.keys())] : [p.id];
+    const text = deleteSubtree
+      ? \`Delete \${ids.length} people including all descendants?\`
+      : \`Delete only "\${label(p)}"? Their descendants will remain as people.\`;
 
-    if (!(await ask(text, 'DELETE', 'Delete person'))) return;
+    if (!(await ask(text + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) return;
 
     setBusy(true);
     setMsg('');
@@ -208,7 +229,7 @@ export default function PersonPage() {
     const { error } = await supabase
       .from('persons')
       .delete()
-      .eq('id', p.id);
+      .in('id', ids);
 
     setBusy(false);
 
