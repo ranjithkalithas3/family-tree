@@ -24,7 +24,7 @@ export default function TreePage() {
         const connected = new Set<string>();
         data.families.forEach(f => { if (f.husband_id) connected.add(f.husband_id); if (f.wife_id) connected.add(f.wife_id); });
         data.familyChildren.forEach(link => connected.add(link.child_id));
-        setUnconnected(data.persons.filter(person => !connected.has(person.id)).sort((a, b) => `${a.given_name} ${a.surname}`.localeCompare(`${b.given_name} ${b.surname}`)));
+        setUnconnected(data.persons.filter(person => !connected.has(person.id)).sort((a, b) => `${a.given_name ?? ''} ${a.surname ?? ''}`.localeCompare(`${b.given_name ?? ''} ${b.surname ?? ''}`)));
         if (data.persons.length === 0) { setError('No family data. An admin needs to import the GEDCOM file first.'); return; }
         let rid = rootId;
         let target = rootId ?? ownPersonId ?? null;
@@ -104,7 +104,7 @@ export default function TreePage() {
           <h2 id="unconnected-people-heading">Unconnected people ({unconnected.length})</h2>
           <p>These people have no parent, child, or spouse connection yet.</p>
           <ul className="unconnected-people-list">
-            {unconnected.map(person => <li key={person.id}><Link to={`/person/${person.id}`}>{person.given_name} {person.surname}</Link></li>)}
+            {unconnected.map(person => <li key={person.id}><Link to={`/person/${person.id}`}>{person.given_name} {person.surname ?? ''}</Link></li>)}
           </ul>
         </section>
       )}
