@@ -45,6 +45,10 @@ BEGIN
     RAISE EXCEPTION 'A maximum of 500 people can be deleted at once';
   END IF;
 
+  IF EXISTS (SELECT 1 FROM public.persons p WHERE p.id = ANY(v_ids) AND p.user_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'One or more selected people are linked to login accounts. Remove those people from the selection first';
+  END IF;
+
   SELECT count(*), COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.given_name, p.surname, p.id), '[]'::jsonb)
     INTO v_count, v_people
     FROM public.persons p
