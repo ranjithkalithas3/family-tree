@@ -20,8 +20,8 @@ export default function ListPage() {
   if (!data) return <div>Loading...</div>;
   const gen = generationsOf(data);
   const byId = new Map(data.persons.map(p => [p.id, p]));
-  const normalize = (value: string) => value.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
-  const match = (t: string) => normalize(t).replace(/\\s/g, '').includes(normalize(q).replace(/\\s/g, ''));
+  const normalize = (value: string) => value.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+  const match = (t: string) => normalize(t).replace(/\s/g, '').includes(normalize(q).replace(/\s/g, ''));
   const connectedIds = new Set<string>();
   data.families.forEach(f => { if (f.husband_id) connectedIds.add(f.husband_id); if (f.wife_id) connectedIds.add(f.wife_id); });
   data.familyChildren.forEach(link => connectedIds.add(link.child_id));
