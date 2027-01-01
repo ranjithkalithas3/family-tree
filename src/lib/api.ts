@@ -566,6 +566,140 @@ export async function createPersonDirect(
     error,
   };
 }
+export async function uploadPhoto(
+  personId: string,
+  file: File
+): Promise<{ url: string | null; error: any }> {
+  const ext = file.name.split('.').pop() ?? 'jpg';
+  const fileName = `${personId}-${Date.now()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from('photos')
+    .upload(fileName, file, { upsert: true });
+
+  if (error) {
+    return { url: null, error };
+  }
+
+  const { data } = supabase.storage
+    .from('photos')
+    .getPublicUrl(fileName);
+
+  return {
+    url: data.publicUrl,
+    error: null,
+  };
+}
+
+// Keep manual order; arrange dated children by age.
+export function byAge(list: Person[]): Person[] {
+  const rank = (p: any) => p.manual_order ?? 999;
+
+  list = [...list].sort(
+    (a, b) => rank(a) - rank(b)
+  );
+
+  const key = (p: Person) => {
+    const m = p.birth_date?.toUpperCase().match(
+      /(?:(\d{1,2}) )?(?:([A-Z]{3}) )?(\d{4})/
+    );
+
+    return m
+      ? +m[3] * 10000 +
+          ('JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC'.indexOf(
+            m[2] ?? 'JAN'
+          ) / 3 + 1) * 100 +
+          +(m[1] ?? 0)
+      : null;
+  };
+
+  const dated = list
+    .filter(p => key(p) !== null)
+    .sort((a, b) => key(a)! - key(b)!);
+
+  let i = 0;
+
+  return list.map(p =>
+    key(p) === null ? p : dated[i++]
+  );
+}
+
+// View one level above the selected person.
+export function buildFamilyView(
+  persons: Person[],
+  families: Family[],
+  familyChildren: FamilyChild[],
+  personId: string
+): TreeNode | null {
+  const parents = findParents(
+    personId,
+    families,
+    familyChildren,
+    persons
+  );
+
+  const mother = parents.find(p => p.sex === 'F');
+  const head = parents.find(p => p !== mother) ?? mother;
+
+  if (!head) {
+    return buildTreeFromDb(
+      persons,
+      families,
+      familyChildren,
+      personId
+    );
+  }
+
+  const tree = buildTreeFromDb(
+    persons,
+    families,
+    familyChildren,
+    head.id
+  );
+
+  if (!tree || !mother || mother.id === head.id) {
+    return tree;
+  }
+
+  const hers = buildTreeFromDb(
+    persons,
+    families,
+    familyChildren,
+    mother.id
+  )!;
+
+  for (const child of hers.children) {
+    if (tree.children.some(c => c.id === child.id)) {
+      continue;
+    }
+
+    const partner = hers.spouses.find(
+      p => p.id === child.otherId
+    );
+
+    const otherId = partner?.id ?? mother.id;
+
+    if (!tree.spouses.some(p => p.id === otherId)) {
+      const add: Person = partner ?? mother;
+
+      tree.spouses.push(add);
+
+      if (add !== mother) {
+        tree.notes = {
+          ...tree.notes,
+          [add.id]: `${add.sex === 'F' ? 'wife' : 'husband'} of ${mother.given_name}`,
+        };
+      }
+    }
+
+    tree.children.push({
+      ...child,
+      otherId,
+    });
+  }
+
+  return tree;
+}
 
 // Check for duplicate names using the public view.
 export async function okToCreate(
