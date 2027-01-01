@@ -2,8 +2,13 @@ const M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT',
 
 // shows a calendar, stores the GEDCOM form "12 MAR 1950"
 export default function DateInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // The family-tree database and users are operated in India time. Avoid UTC/device-timezone
+  // rollovers that can incorrectly reject today's date or allow tomorrow's date near midnight.
+  const indiaParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const indiaDate = Object.fromEntries(indiaParts.map(part => [part.type, part.value]));
+  const today = `${indiaDate.year}-${indiaDate.month}-${indiaDate.day}`;
   const m = value.match(/^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/);
   const iso = m ? `${m[3]}-${String(M.indexOf(m[2].toUpperCase()) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
   const isFuture = !!iso && iso > today;
