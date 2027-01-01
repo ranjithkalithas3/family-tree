@@ -212,14 +212,14 @@ export default function PersonPage() {
       }
     }
     const deleteSubtree = descendants.size > 0 && window.confirm(
-      \`Delete "\${label(p)}" and the entire descendant subtree?\n\n\` +
-      \`\${descendants.size + 1} people: \${[label(p), ...Array.from(descendants.values()).map(label)].join(', ')}\n\n\` +
+      `Delete "${label(p)}" and the entire descendant subtree?\n\n` +
+      `${descendants.size + 1} people: ${[label(p), ...Array.from(descendants.values()).map(label)].join(', ')}\n\n` +
       'Choose OK for the full subtree, or Cancel to delete only this person.'
     );
     const ids = deleteSubtree ? [p.id, ...Array.from(descendants.keys())] : [p.id];
     const text = deleteSubtree
-      ? \`Delete \${ids.length} people including all descendants?\`
-      : \`Delete only "\${label(p)}"? Their descendants will remain as people.\`;
+      ? `Delete ${ids.length} people including all descendants?`
+      : `Delete only "${label(p)}"? Their descendants will remain as people.`;
 
     if (!(await ask(text + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) return;
 
