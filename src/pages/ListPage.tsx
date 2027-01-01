@@ -108,7 +108,7 @@ export default function ListPage() {
             {families
               ? couples.map((c, i) => <tr key={c.husband.id + c.wife.id}><td>{i + 1}</td><td>{link(c.husband)}</td>
                   <td>{link(c.wife)}{c.order && <small> ({c.order})</small>}</td></tr>)
-              : people.map((p, i) => <tr key={p.id}><td>{isAdmin && <input type="checkbox" aria-label={'Select ' + fullName(p)} checked={selectedIds.includes(p.id)} onChange={e => setSelectedIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))} />}</td><td>{i + 1}</td><td>{link(p)}</td>
+              : people.map((p, i) => <tr key={p.id}>{isAdmin && <td><input type="checkbox" aria-label={'Select ' + fullName(p)} checked={selectedIds.includes(p.id)} onChange={e => setSelectedIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))} /></td>}<td>{i + 1}</td><td>{link(p)}</td>
                   <td>{p.sex === 'M' ? 'Male' : p.sex === 'F' ? 'Female' : '—'}</td><td>{connectedIds.has(p.id) ? (gen.get(p.id)! + 1) : '—'}</td></tr>)}
           </tbody>
         </table>
