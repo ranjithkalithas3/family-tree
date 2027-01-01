@@ -22,7 +22,7 @@ export default function AddPersonPage() {
     e.preventDefault();
     if (!user) return;
     if (!form.given_name.trim()) { setError('Please enter the given name'); return; }
-    if (!(await okToCreate([`${form.given_name} ${form.surname}`]))) return;
+    if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
     setBusy(true); setError('');
     const values = { ...form, sex: form.sex as 'M' | 'F' | 'U', birth_date: form.birth_date || null, birth_place: form.birth_place || null, notes: form.notes || null };
     if (role === 'admin' || role === 'super_admin') {
