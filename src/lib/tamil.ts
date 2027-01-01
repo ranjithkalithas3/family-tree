@@ -57,12 +57,20 @@ export async function askGoogle(words: string[]) {
   try { localStorage.setItem('ta-google', JSON.stringify(google)); } catch { /* not remembered */ }
 }
 
-export function toTamil(name: string): string {
+function toTamilWord(name: string): string {
   if (name.length === 1) return LETTERS[name.toUpperCase()] ?? name;
   const w = name.toLowerCase();
   if (saved[w]) return saved[w];
   if (WORDS[w]) return WORDS[w];
-  if (google[w]) return google[w][0];
+  if (google[w]?.length) return google[w][0];
   const end = Object.keys(WORDS).find(k => w.endsWith(k) && w.length > k.length + 1);
   return end ? spell(w.slice(0, -end.length)) + WORDS[end] : spell(w);
+}
+
+// Preserve every original space between name parts. Transliterate each word
+// independently so multi-part Tamil names do not lose their spacing.
+export function toTamil(name: string): string {
+  const whole = name.toLowerCase();
+  if (saved[whole]) return saved[whole];
+  return name.split(/(\\s+)/).map(part => /^\\s+$/.test(part) ? part : toTamilWord(part)).join('');
 }
