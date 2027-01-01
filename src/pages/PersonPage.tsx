@@ -188,7 +188,7 @@ export default function PersonPage() {
 
   async function removeRelative(p: Person, what: string) {
     const label = (x: Person) =>
-      `${x.given_name} ${x.surname}`.trim();
+      `${x.given_name} ${x.surname ?? ''}`.trim();
 
     const partner = ['wife', 'husband', 'spouse'].includes(what);
 
@@ -246,8 +246,10 @@ export default function PersonPage() {
       <Link
         to={`/person/${p.id}/edit`}
         className="btn sm secondary"
+        aria-label={`Edit ${p.given_name} ${p.surname ?? ''}`.trim()}
+        title={`Edit ${p.given_name} ${p.surname ?? ''}`.trim()}
       >
-        ✏️ Edit
+        ✏️ Edit {p.given_name}
       </Link>
     );
 

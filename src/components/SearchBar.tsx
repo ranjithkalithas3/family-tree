@@ -12,12 +12,21 @@ export default function SearchBar() {
   const [q, setQ] = useState('');
   const [persons, setPersons] = useState<Person[]>([]);
   const [open, setOpen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   useEffect(() => { setQ(''); setOpen(false); }, [pathname]);
   // reload on every page change and each time the box is opened, so new people are found
   useEffect(() => {
-    supabase.from('persons').select('id,given_name,surname,sex,birth_date,is_living,photo_url').then(({ data }) => setPersons((data ?? []) as Person[]));
+    let active = true;
+    setLoaded(false);
+    supabase.from('public_persons').select('id,given_name,surname,sex,birth_date,is_living,photo_url')
+      .then(({ data }) => {
+        if (!active) return;
+        setPersons((data ?? []) as Person[]);
+        setLoaded(true);
+      });
+    return () => { active = false; };
   }, [pathname, open]);
   const results = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -35,9 +44,13 @@ export default function SearchBar() {
   const handleSelect = (id: string) => { navigate(`/person/${id}`); setQ(''); setOpen(false); };
   return (
     <div className="header-search">
-      <input type="search" placeholder="Search by name…" value={q}
-        onChange={e => { setQ(e.target.value); setOpen(true); }}
+      <input type="search" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        placeholder="Search by name…" value={q}
+        onChange={e => { setQ(e.currentTarget.value); setOpen(true); }}
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
+      {open && q.trim() && loaded && results.length === 0 && (
+        <div className="search-results search-empty">No results found</div>
+      )}
       {open && results.length > 0 && (
         <ul className="search-results">
           {results.map(p => (

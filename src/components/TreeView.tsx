@@ -108,7 +108,10 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
     const g = svgEl?.querySelector('g');
     if (!svgEl || !zoom || !g) return;
     const box = g.getBBox(), rect = svgEl.getBoundingClientRect();
-    const scale = Math.max(0.05, Math.min(1.2, (rect.width - 20) / box.width, (rect.height - 80) / box.height));
+    // On phones, fitting a large multi-generation tree to the full canvas
+    // can make every name unreadable. Keep a usable minimum zoom and allow panning.
+    const minScale = window.innerWidth <= 720 ? 0.22 : 0.05;
+    const scale = Math.max(minScale, Math.min(1.2, (rect.width - 20) / box.width, (rect.height - 80) / box.height));
     d3.select(svgEl).transition().duration(300).call(zoom.transform, d3.zoomIdentity
       .translate(rect.width / 2 - (box.x + box.width / 2) * scale, rect.height / 2 - (box.y + box.height / 2) * scale).scale(scale));
   }

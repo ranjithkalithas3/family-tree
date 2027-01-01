@@ -22,7 +22,15 @@ export default function PersonSelect({ data, value, onChange, filter, placeholde
     .slice(0, 20) : [];
   return (
     <div>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder={placeholder} />
+      <input
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        value={q}
+        onChange={e => setQ(e.currentTarget.value)}
+        placeholder={placeholder}
+      />
       {matches.map(p => (
         <button type="button" key={p.id} className="option" onClick={() => { onChange(p.id); setQ(''); }}>
           {fullName(p)} <small>{hint(p)}</small></button>

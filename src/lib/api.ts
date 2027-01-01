@@ -395,6 +395,40 @@ export function findChildren(
   );
 }
 
+// Parse supported GEDCOM dates for immediate client-side validation.
+// Database triggers remain the authoritative validation layer.
+function comparablePersonDate(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const input = value.trim().toUpperCase();
+  let year = 0, month = 1, day = 1;
+  let match = input.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    year = Number(match[1]); month = Number(match[2]); day = Number(match[3]);
+  } else {
+    match = input.match(/^(?:(\d{1,2})\s+)?(?:(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+)?(\d{4})$/);
+    if (!match) return null;
+    day = Number(match[1] ?? 1);
+    year = Number(match[3]);
+    month = match[2]
+      ? ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'].indexOf(match[2]) + 1
+      : 1;
+  }
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return `${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
+}
+
+function validatePersonDatePayload(payload: Record<string, any>): string | null {
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const birth = comparablePersonDate(payload.birth_date);
+  const death = comparablePersonDate(payload.death_date);
+  if (birth && birth > todayKey) return 'Birth date cannot be in the future.';
+  if (death && death > todayKey) return 'Death date cannot be in the future.';
+  if (birth && death && death < birth) return 'Death date cannot be before birth date.';
+  return null;
+}
+
 // Submit a change request instead of directly changing data.
 export async function submitChangeRequest(params: {
   operation: 'create' | 'update' | 'delete' | 'claim';
@@ -403,6 +437,11 @@ export async function submitChangeRequest(params: {
   payload: Record<string, any>;
   summary: string;
 }): Promise<{ data: { id: string } | null; error: any }> {
+  const dateValidationError = validatePersonDatePayload(params.payload);
+  if (dateValidationError) {
+    return { data: null, error: new Error(dateValidationError) };
+  }
+
   const { data: userData } = await supabase.auth.getUser();
 
   if (!userData.user) {
@@ -498,6 +537,9 @@ export async function updatePersonDirect(
   id: string,
   changes: Partial<Person>
 ): Promise<{ error: any }> {
+  const dateValidationError = validatePersonDatePayload(changes as Record<string, any>);
+  if (dateValidationError) return { error: new Error(dateValidationError) };
+
   const { error } = await supabase.rpc('update_person_details', {
     p_id: id,
     p_changes: changes,
@@ -508,19 +550,22 @@ export async function updatePersonDirect(
 
 export async function createPersonDirect(
   person: Partial<Person>
-): Promise<{ data: Person | null; error: any }> {
-  const { data, error } = await supabase
+): Promise<{ data: Pick<Person, 'id'> | null; error: any }> {
+  const dateValidationError = validatePersonDatePayload(person as Record<string, any>);
+  if (dateValidationError) return { data: null, error: new Error(dateValidationError) };
+
+  // Admins have INSERT permission but intentionally do not have SELECT on
+  // the underlying persons table. Avoid .select() and its SELECT privilege.
+  const id = crypto.randomUUID();
+  const { error } = await supabase
     .from('persons')
-    .insert(person)
-    .select()
-    .single();
+    .insert({ ...person, id });
 
   return {
-    data: data as Person | null,
+    data: error ? null : { id },
     error,
   };
 }
-
 export async function uploadPhoto(
   personId: string,
   file: File
@@ -666,19 +711,22 @@ export async function okToCreate(
 
   if (error) throw error;
 
+  // Keep word boundaries: removing all spaces caused unrelated names
+  // such as "TEST PERSON 1" and "TESTPERSON1" to collide.
   const norm = (t: string) =>
-    t.toLowerCase().replace(/[^a-z\u0b80-\u0bff]/g, '');
+    t.normalize('NFKC').toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+      .replace(/\s+/g, ' ');
+  const targets = names.map(norm).filter(Boolean);
 
-  const found = (data ?? []).filter((p: any) =>
-    names.some(
-      n =>
-        n.trim() &&
-        [
-          norm(`${p.given_name}${p.surname ?? ''}`),
-          norm(p.given_name),
-        ].includes(norm(n))
-    )
-  );
+  const found = (data ?? []).filter((p: any) => {
+    const full = norm(`${p.given_name ?? ''} ${p.surname ?? ''}`);
+    const given = norm(p.given_name ?? '');
+    return targets.some(target =>
+      target === full || (!target.includes(' ') && target === given)
+    );
+  });
 
   return (
     !found.length ||
