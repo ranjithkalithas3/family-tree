@@ -749,3 +749,32 @@ button, .btn, .nav-link, input, select, textarea {
 .incomplete-toggle input { width: auto; flex: 0 0 auto; margin-top: 3px; }
 
 .empty-state { color: #334155; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; line-height: 1.5; }
+
+
+.bulk-delete-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 10px;
+  background: var(--surface, #f8fafc);
+}
+.bulk-delete-panel label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.bulk-delete-panel button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.bulk-delete-panel input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
