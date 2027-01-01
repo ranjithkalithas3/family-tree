@@ -431,7 +431,7 @@ function validatePersonDatePayload(payload: Record<string, any>): string | null 
 
 // Normalize only when submitting; never mutate controlled input while the user types.
 export function normalizePersonName(value: unknown): string {
-  return typeof value === 'string' ? value.replace(/\\s+/gu, ' ').trim() : '';
+  return typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
 }
 
 // Submit a change request instead of directly changing data.
