@@ -5,8 +5,8 @@ import type { Person, Family, FamilyChild } from '../lib/types';
 export type Data = { persons: Person[]; families: Family[]; familyChildren: FamilyChild[] };
 export const fullName = (p?: Person) => p ? `${p.given_name ?? ''} ${p.surname ?? ''}`.trim() : '';
 
-export default function PersonSelect({ data, value, onChange, filter, placeholder = 'Type a name to search' }:
-  { data: Data; value: string; onChange: (id: string) => void; filter?: (p: Person) => boolean; placeholder?: string }) {
+export default function PersonSelect({ data, value, onChange, filter, filterHint, placeholder = 'Type a name to search' }:
+  { data: Data; value: string; onChange: (id: string) => void; filter?: (p: Person) => boolean; filterHint?: string; placeholder?: string }) {
   const [q, setQ] = useState('');
   const selected = data.persons.find(p => p.id === value);
   const hint = (p: Person) => {
@@ -22,6 +22,7 @@ export default function PersonSelect({ data, value, onChange, filter, placeholde
     .slice(0, 20) : [];
   return (
     <div>
+      {filterHint && <small className="field-hint">{filterHint}</small>}
       <input
         autoComplete="off"
         autoCapitalize="none"
