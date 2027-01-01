@@ -419,8 +419,13 @@ function comparablePersonDate(value: unknown): string | null {
 }
 
 function validatePersonDatePayload(payload: Record<string, any>): string | null {
-  const today = new Date();
-  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  // Keep API validation aligned with the India-local date shown by DateInput.
+  // Device UTC settings must not make an otherwise valid birthday appear to be tomorrow.
+  const indiaParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const indiaDate = Object.fromEntries(indiaParts.map(part => [part.type, part.value]));
+  const todayKey = `${indiaDate.year}-${indiaDate.month}-${indiaDate.day}`;
   const birth = comparablePersonDate(payload.birth_date);
   const death = comparablePersonDate(payload.death_date);
   if (birth && birth > todayKey) return 'Birth date cannot be in the future.';
