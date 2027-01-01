@@ -1,5 +1,5 @@
 
-import { ask } from './dialog';
+import { ask, choose } from './dialog';
 import { supabase } from './supabase';
 import type {
   Person,
@@ -716,11 +716,12 @@ export function buildFamilyView(
 
 // Check for duplicate names using the public view.
 export async function okToCreate(
-  names: string[]
+  names: string[],
+  onView?: (id: string) => void
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from('public_persons')
-    .select('given_name,surname,birth_date');
+    .select('id,given_name,surname,birth_date');
 
   if (error) throw error;
 
@@ -741,18 +742,26 @@ export async function okToCreate(
     );
   });
 
-  return (
-    !found.length ||
-    ask(
-      `A person with this name already exists:\n${found
-        .slice(0, 5)
-        .map(
-          (p: any) =>
-            `- ${p.given_name} ${p.surname ?? ''} ${p.birth_date ?? ''}`
-        )
-        .join('\n')}\n\nCreate anyway? (Cancel, then use the search to open the existing one.)`,
-      '',
-      'Create anyway'
-    )
+  if (!found.length) return true;
+  if (onView) {
+    const first = found[0] as { id: string; given_name: string; surname: string | null; birth_date: string | null };
+    const choice = await choose(
+      `A person with this exact name already exists:\n${found.slice(0, 5).map((p: any) =>
+        `- ${p.given_name} ${p.surname ?? ''} ${p.birth_date ?? ''}`
+      ).join('\n')}\n\nView the existing record, or add another person anyway?`,
+      [
+        { label: 'View existing', value: 'view' },
+        { label: 'Add anyway', value: 'add' },
+      ]
+    );
+    if (choice === 'view') { onView(first.id); return false; }
+    return choice === 'add';
+  }
+  return ask(
+    `A person with this exact name already exists:\n${found.slice(0, 5).map((p: any) =>
+      `- ${p.given_name} ${p.surname ?? ''} ${p.birth_date ?? ''}`
+    ).join('\n')}\n\nCreate anyway?`,
+    '',
+    'Create anyway'
   );
 }
