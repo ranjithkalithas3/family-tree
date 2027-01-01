@@ -430,6 +430,7 @@ export default function LinkParentsPage() {
               filter={person =>
                 person.id !== id &&
                 !closeRelativeIds.has(person.id) &&
+                !spouses.some(existing => existing.spouse.id === person.id) &&
                 (me.sex === 'U' || person.sex !== me.sex) &&
                 !added.some(
                   (item, otherIndex) =>
