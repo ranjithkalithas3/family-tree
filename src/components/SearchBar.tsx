@@ -44,7 +44,7 @@ export default function SearchBar() {
       return { p, score };
     }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || `${a.p.given_name} ${a.p.surname}`.localeCompare(`${b.p.given_name} ${b.p.surname}`));
   }, [q, persons]);
-  const results = allResults.slice(0, 12);
+  const results = allResults.slice(0, 12).map(item => item.p);
   const handleSelect = (id: string) => { navigate(`/person/${id}`); setQ(''); setOpen(false); };
   return (
     <div className="header-search">
