@@ -1,5 +1,5 @@
 
-import { ask } from './dialog';
+import { ask, choose } from './dialog';
 import { supabase } from './supabase';
 import type {
   Person,
@@ -419,8 +419,13 @@ function comparablePersonDate(value: unknown): string | null {
 }
 
 function validatePersonDatePayload(payload: Record<string, any>): string | null {
-  const today = new Date();
-  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  // Keep API validation aligned with the India-local date shown by DateInput.
+  // Device UTC settings must not make an otherwise valid birthday appear to be tomorrow.
+  const indiaParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const indiaDate = Object.fromEntries(indiaParts.map(part => [part.type, part.value]));
+  const todayKey = `${indiaDate.year}-${indiaDate.month}-${indiaDate.day}`;
   const birth = comparablePersonDate(payload.birth_date);
   const death = comparablePersonDate(payload.death_date);
   if (birth && birth > todayKey) return 'Birth date cannot be in the future.';
@@ -428,6 +433,14 @@ function validatePersonDatePayload(payload: Record<string, any>): string | null 
   if (birth && death && death < birth) return 'Death date cannot be before birth date.';
   return null;
 }
+
+// Normalize only when submitting; never mutate controlled input while the user types.
+export function normalizePersonName(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
+}
+
+// In-flight request guard shared by all forms to stop duplicate taps.
+const activeChangeRequestKeys = new Set<string>();
 
 // Submit a change request instead of directly changing data.
 export async function submitChangeRequest(params: {
@@ -437,7 +450,11 @@ export async function submitChangeRequest(params: {
   payload: Record<string, any>;
   summary: string;
 }): Promise<{ data: { id: string } | null; error: any }> {
-  const dateValidationError = validatePersonDatePayload(params.payload);
+  const normalizedPayload = { ...params.payload,
+    ...(params.payload.given_name !== undefined ? { given_name: normalizePersonName(params.payload.given_name) } : {}),
+    ...(params.payload.surname !== undefined ? { surname: normalizePersonName(params.payload.surname) } : {}),
+  };
+  const dateValidationError = validatePersonDatePayload(normalizedPayload);
   if (dateValidationError) {
     return { data: null, error: new Error(dateValidationError) };
   }
@@ -448,23 +465,37 @@ export async function submitChangeRequest(params: {
     return { data: null, error: new Error('Not signed in') };
   }
 
-  const { data, error } = await supabase
-    .from('change_requests')
-    .insert({
-      requested_by: userData.user.id,
-      target_type: params.targetType,
-      target_id: params.targetId,
-      operation: params.operation,
-      payload: params.payload,
-      summary: params.summary,
-    })
-    .select('id')
-    .single();
+  // Prevent rapid repeat taps from creating duplicate pending requests while the
+  // first insert is still in flight (common on mobile when the UI has not rerendered).
+  const requestKey = JSON.stringify([
+    userData.user.id, params.operation, params.targetType, params.targetId, normalizedPayload,
+  ]);
+  if (activeChangeRequestKeys.has(requestKey)) {
+    return { data: null, error: new Error('This request is already being submitted. Please wait.') };
+  }
 
-  return {
-    data: data ? { id: data.id } : null,
-    error,
-  };
+  activeChangeRequestKeys.add(requestKey);
+  try {
+    const { data, error } = await supabase
+      .from('change_requests')
+      .insert({
+        requested_by: userData.user.id,
+        target_type: params.targetType,
+        target_id: params.targetId,
+        operation: params.operation,
+        payload: normalizedPayload,
+        summary: params.summary,
+      })
+      .select('id')
+      .single();
+
+    return {
+      data: data ? { id: data.id } : null,
+      error,
+    };
+  } finally {
+    activeChangeRequestKeys.delete(requestKey);
+  }
 }
 
 export async function approveRequest(
@@ -537,12 +568,16 @@ export async function updatePersonDirect(
   id: string,
   changes: Partial<Person>
 ): Promise<{ error: any }> {
-  const dateValidationError = validatePersonDatePayload(changes as Record<string, any>);
+  const normalizedChanges = { ...changes,
+    ...(changes.given_name !== undefined ? { given_name: normalizePersonName(changes.given_name) } : {}),
+    ...(changes.surname !== undefined ? { surname: normalizePersonName(changes.surname) } : {}),
+  };
+  const dateValidationError = validatePersonDatePayload(normalizedChanges as Record<string, any>);
   if (dateValidationError) return { error: new Error(dateValidationError) };
 
   const { error } = await supabase.rpc('update_person_details', {
     p_id: id,
-    p_changes: changes,
+    p_changes: normalizedChanges,
   });
 
   return { error };
@@ -551,7 +586,11 @@ export async function updatePersonDirect(
 export async function createPersonDirect(
   person: Partial<Person>
 ): Promise<{ data: Pick<Person, 'id'> | null; error: any }> {
-  const dateValidationError = validatePersonDatePayload(person as Record<string, any>);
+  const normalizedPerson = { ...person,
+    ...(person.given_name !== undefined ? { given_name: normalizePersonName(person.given_name) } : {}),
+    ...(person.surname !== undefined ? { surname: normalizePersonName(person.surname) } : {}),
+  };
+  const dateValidationError = validatePersonDatePayload(normalizedPerson as Record<string, any>);
   if (dateValidationError) return { data: null, error: new Error(dateValidationError) };
 
   // Admins have INSERT permission but intentionally do not have SELECT on
@@ -559,7 +598,7 @@ export async function createPersonDirect(
   const id = crypto.randomUUID();
   const { error } = await supabase
     .from('persons')
-    .insert({ ...person, id });
+    .insert({ ...normalizedPerson, id });
 
   return {
     data: error ? null : { id },
@@ -703,11 +742,12 @@ export function buildFamilyView(
 
 // Check for duplicate names using the public view.
 export async function okToCreate(
-  names: string[]
+  names: string[],
+  onView?: (id: string) => void
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from('public_persons')
-    .select('given_name,surname,birth_date');
+    .select('id,given_name,surname,birth_date');
 
   if (error) throw error;
 
@@ -728,18 +768,26 @@ export async function okToCreate(
     );
   });
 
-  return (
-    !found.length ||
-    ask(
-      `A person with this name already exists:\n${found
-        .slice(0, 5)
-        .map(
-          (p: any) =>
-            `- ${p.given_name} ${p.surname ?? ''} ${p.birth_date ?? ''}`
-        )
-        .join('\n')}\n\nCreate anyway? (Cancel, then use the search to open the existing one.)`,
-      '',
-      'Create anyway'
-    )
+  if (!found.length) return true;
+  if (onView) {
+    const first = found[0] as { id: string; given_name: string; surname: string | null; birth_date: string | null };
+    const choice = await choose(
+      `A person with this exact name already exists:\n${found.slice(0, 5).map((p: any) =>
+        `- ${p.given_name} ${p.surname ?? ''} ${p.birth_date ?? ''}`
+      ).join('\n')}\n\nView the existing record, or add another person anyway?`,
+      [
+        { label: 'View existing', value: 'view' },
+        { label: 'Add anyway', value: 'add' },
+      ]
+    );
+    if (choice === 'view') { onView(first.id); return false; }
+    return choice === 'add';
+  }
+  return ask(
+    `A person with this exact name already exists:\n${found.slice(0, 5).map((p: any) =>
+      `- ${p.given_name} ${p.surname ?? ''} ${p.birth_date ?? ''}`
+    ).join('\n')}\n\nCreate anyway?`,
+    '',
+    'Create anyway'
   );
 }

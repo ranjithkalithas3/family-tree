@@ -1,4 +1,5 @@
 import PersonSelect, { fullName } from '../components/PersonSelect';
+import { Link } from 'react-router-dom';
 import { familyOf, subset, generationsOf, Row } from '../lib/family';
 import { findParents, findSpouses } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -53,6 +54,15 @@ export default function ReportsPage() {
   const gen = generationsOf(out);
   const sheet: Row[] = exportId ? rows : [...data.persons].sort((a, b) => gen.get(a.id)! - gen.get(b.id)!)
     .map(person => ({ person, relation: '', depth: gen.get(person.id)! }));
+  const connectedIds = new Set<string>();
+  data.families.forEach(f => { if (f.husband_id) connectedIds.add(f.husband_id); if (f.wife_id) connectedIds.add(f.wife_id); });
+  data.familyChildren.forEach(link => connectedIds.add(link.child_id));
+  const quality = [
+    { key: 'missing-surname', label: 'Missing surname', people: data.persons.filter(p => !p.surname?.trim()) },
+    { key: 'unknown-sex', label: 'Unknown gender', people: data.persons.filter(p => !['M', 'F'].includes(p.sex)) },
+    { key: 'missing-birth-date', label: 'Missing birth date', people: data.persons.filter(p => !p.birth_date) },
+    { key: 'unconnected', label: 'Unconnected people', people: data.persons.filter(p => !connectedIds.has(p.id)) },
+  ];
   const namesOf = (list: Person[]) => list.map(x => fullName(x)).join('; ');
   const details = (p: Person) => ({
     spouse: namesOf(findSpouses(p.id, out.families, out.persons).map(x => x.spouse)),
@@ -64,7 +74,7 @@ export default function ReportsPage() {
     lines.push('0 HEAD', '1 GEDC', '2 VERS 5.5.1', '2 FORM LINEAGE-LINKED', '1 CHAR UTF-8', '1 SOUR Family Tree App');
     lines.push('1 DATE ' + new Date().toISOString().slice(0, 10).toUpperCase());
     out.persons.forEach(p => {
-      lines.push(`0 @${p.id}@ INDI`, `1 NAME ${p.given_name} /${p.surname}/`, `1 SEX ${p.sex}`);
+      lines.push(`0 @${p.id}@ INDI`, `1 NAME ${p.given_name ?? ''} /${p.surname ?? ''}/`, `1 SEX ${p.sex}`);
       if (p.birth_date || p.birth_place) {
         lines.push('1 BIRT');
         if (p.birth_date) lines.push(`2 DATE ${p.birth_date}`);
@@ -116,11 +126,21 @@ export default function ReportsPage() {
         <h3>Descendant report ({descendants.length} people)</h3>
         {descendants.slice(0, 100).map(d => (
           <div key={d.person.id} style={{ paddingLeft: d.depth * 16, marginBottom: 4, fontSize: '0.9rem' }}>
-            {'└'.repeat(Math.min(d.depth, 3))} {d.person.given_name} {d.person.surname}
+            {'└'.repeat(Math.min(d.depth, 3))} {d.person.given_name} {d.person.surname ?? ''}
             {d.person.birth_date && <span style={{ color: '#94a3b8' }}> ({d.person.birth_date})</span>}
           </div>
         ))}
         {descendants.length > 100 && <div style={{ color: '#94a3b8', fontStyle: 'italic' }}>... and {descendants.length - 100} more</div>}
+      </div>
+      <div className="card">
+        <h3>Data quality checks</h3>
+        <p>These checks help find incomplete records. Select a count to open the matching people list.</p>
+        {quality.map(item => (
+          <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border, #e2e8f0)' }}>
+            <span>{item.label}</span>
+            <Link to={`/list/people?issue=${item.key}`}>{item.people.length} — View</Link>
+          </div>
+        ))}
       </div>
       <div className="card">
         <h3>Export</h3>

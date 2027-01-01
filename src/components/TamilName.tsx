@@ -53,9 +53,9 @@ export default function TamilName({ person }: { person: Person }) {
 
       setName({
         given_name_ta:
-          data.given_name_ta ?? auto(person.given_name),
+          data.given_name_ta || auto(person.given_name),
         surname_ta:
-          data.surname_ta ?? auto(person.surname),
+          data.surname_ta || auto(person.surname),
       });
     }
 
@@ -96,6 +96,25 @@ export default function TamilName({ person }: { person: Person }) {
     setMsg('Tamil name saved');
   }
 
+  async function useAutomaticTamil() {
+    if (!canEdit || busy) return;
+    setBusy(true);
+    setMsg('');
+    const { error } = await supabase.rpc('set_tamil_name', {
+      p_id: person.id,
+      p_given: '',
+      p_surname: '',
+    });
+    setBusy(false);
+    if (error) { setMsg(error.message); return; }
+    setName({
+      given_name_ta: auto(person.given_name),
+      surname_ta: auto(person.surname),
+    });
+    window.dispatchEvent(new Event('tamil-names'));
+    setMsg('Manual Tamil spelling cleared; automatic spelling is now shown.');
+  }
+
   return (
     <div className="card" data-no-translate>
       <h3>Tamil name / தமிழ் பெயர்</h3>
@@ -134,6 +153,17 @@ export default function TamilName({ person }: { person: Person }) {
           disabled={busy}
         >
           {busy ? 'Saving...' : 'Save Tamil name'}
+        </button>
+      )}
+
+      {canEdit && (
+        <button
+          type="button"
+          className="btn sm secondary"
+          onClick={useAutomaticTamil}
+          disabled={busy}
+        >
+          Use automatic spelling
         </button>
       )}
 

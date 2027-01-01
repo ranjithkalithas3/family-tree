@@ -14,12 +14,17 @@ export default function TreePage() {
   const [main, setMain] = useState<TreeNode | null>(null);
   const [showGen, setShowGen] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
+  const [unconnected, setUnconnected] = useState<Person[]>([]);
   const { session, ownPersonId, role } = useAuth();
 
   useEffect(() => {
     (async () => {
       try {
         const data = await loadAllData();
+        const connected = new Set<string>();
+        data.families.forEach(f => { if (f.husband_id) connected.add(f.husband_id); if (f.wife_id) connected.add(f.wife_id); });
+        data.familyChildren.forEach(link => connected.add(link.child_id));
+        setUnconnected(data.persons.filter(person => !connected.has(person.id)).sort((a, b) => `${a.given_name ?? ''} ${a.surname ?? ''}`.localeCompare(`${b.given_name ?? ''} ${b.surname ?? ''}`)));
         if (data.persons.length === 0) { setError('No family data. An admin needs to import the GEDCOM file first.'); return; }
         let rid = rootId;
         let target = rootId ?? ownPersonId ?? null;
@@ -77,8 +82,8 @@ export default function TreePage() {
       </button>}
     </div>
   );
-  if (error) return <div className="card">{error}{actions}</div>;
-  if (!tree) return <div>Loading tree...</div>;
+  if (error) return <div className="card empty-state">{error}{actions}</div>;
+  if (!tree) return <div className="card empty-state">Loading tree...</div>;
 
   return (
     <div>
@@ -94,6 +99,15 @@ export default function TreePage() {
               focusId={pick.ids[0] ?? null} highlight={familyIds(main, pick.ids)} />
           : <TreeView root={tree} focusId={focus} />}
       </div>
+      {unconnected.length > 0 && (
+        <section className="card" aria-labelledby="unconnected-people-heading">
+          <h2 id="unconnected-people-heading">Unconnected people ({unconnected.length})</h2>
+          <p>These people have no parent, child, or spouse connection yet.</p>
+          <ul className="unconnected-people-list">
+            {unconnected.map(person => <li key={person.id}><Link to={`/person/${person.id}`}>{person.given_name} {person.surname ?? ''}</Link></li>)}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

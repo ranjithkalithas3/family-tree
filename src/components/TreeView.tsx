@@ -93,7 +93,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
       const rect = container.getBoundingClientRect();
       const at = n.data.spouses.findIndex((s: Person) => s.id === focusId) + 1; // 0 = the person's own card
       const offset = -widthOf(n.data) / 2 + at * (CARD_W + GAP) + CARD_W / 2;
-      const scale = Math.max(0.35, Math.min(1.1, rect.width / (Math.max(NODE_W, widthOf(n.data)) + 30)));
+      const scale = Math.max(0.22, Math.min(1.1, rect.width / (Math.max(NODE_W, widthOf(n.data)) + 30)));
       // keep the generations above visible when the chosen person still fits below them
       const top = (NODE_H / 2 + 16) * scale;
       const ty = top + (n.y + NODE_H) * scale < rect.height ? top : rect.height / 3 - n.y * scale;
@@ -212,7 +212,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
         <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
         <button type="button" aria-label="Fit to screen" onClick={fit}>⤢</button>
       </div>
-      <div className="tree-hint">Pinch / scroll to zoom · Drag to pan · Tap a person for options or details · + / − opens or closes a branch</div>
+      <div className="tree-hint">Pinch or scroll to zoom · Drag to pan · Tap a person · + / − expands branches</div>
     </div>
   );
 }

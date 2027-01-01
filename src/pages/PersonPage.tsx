@@ -2,8 +2,8 @@
 import MarriageDate from '../components/MarriageDate';
 import TamilName from '../components/TamilName';
 import { avatarOf } from '../lib/avatar';
-import { ask } from '../lib/dialog';
-import { useEffect, useState } from 'react';
+import { ask, choose } from '../lib/dialog';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -15,7 +15,6 @@ import {
   findSpouses,
   findChildren,
   submitChangeRequest,
-  deletePersonDirect,
 } from '../lib/api';
 import type { Person, Family, FamilyChild } from '../lib/types';
 
@@ -25,7 +24,7 @@ function PersonLink({ p }: { p: Person }) {
       <span className={p.sex === 'M' ? 'sex-m' : p.sex === 'F' ? 'sex-f' : ''}>
         {p.sex === 'M' ? '♂' : p.sex === 'F' ? '♀' : '·'}
       </span>
-      {p.given_name} {p.surname}
+      {p.given_name} {p.surname ?? ''}
       {p.birth_date && (
         <span style={{ color: '#94a3b8', fontSize: '0.8rem', marginLeft: 6 }}>
           ({p.birth_date})
@@ -48,6 +47,7 @@ export default function PersonPage() {
   } | null>(null);
 
   const [busy, setBusy] = useState(false);
+  const actionLock = useRef(false);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
 
@@ -187,39 +187,51 @@ export default function PersonPage() {
   const canRemove = !!user && isAdmin;
 
   async function removeRelative(p: Person, what: string) {
+    if (actionLock.current || busy) return;
+    actionLock.current = true;
     const label = (x: Person) =>
       `${x.given_name} ${x.surname ?? ''}`.trim();
 
-    const partner = ['wife', 'husband', 'spouse'].includes(what);
+    // A spouse relationship must be removed without deleting either person.
+    // The spouse can still be deleted separately from their own profile.
+    if (['wife', 'husband', 'spouse'].includes(what)) {
+      actionLock.current = false;
+      await unlink(p, what);
+      return;
+    }
 
-    const ids = data!.families
-      .filter(
-        f =>
-          [f.husband_id, f.wife_id].includes(person!.id) &&
-          [f.husband_id, f.wife_id].includes(p.id)
-      )
-      .map(f => f.id);
-
-    const kids = partner
-      ? data!.persons.filter(c =>
-          data!.familyChildren.some(
-            l => l.child_id === c.id && ids.includes(l.family_id)
-          )
+    const descendants = new Map<string, Person>();
+    const queue = [p.id];
+    while (queue.length) {
+      const parentId = queue.shift()!;
+      const familyIds = data!.families
+        .filter(f => f.husband_id === parentId || f.wife_id === parentId)
+        .map(f => f.id);
+      for (const link of data!.familyChildren) {
+        if (!familyIds.includes(link.family_id) || descendants.has(link.child_id) || link.child_id === p.id) continue;
+        const child = data!.persons.find(person => person.id === link.child_id);
+        if (!child) continue;
+        descendants.set(child.id, child);
+        queue.push(child.id);
+      }
+    }
+    const deletionChoice = descendants.size > 0
+      ? await choose(
+          `Choose what to delete for "${label(p)}". The preview includes ${descendants.size + 1} people: ${[label(p), ...Array.from(descendants.values()).map(label)].join(', ')}.`,
+          [
+            { label: `Delete subtree (${descendants.size + 1} people)`, value: 'subtree' },
+            { label: 'Delete only this person', value: 'person' },
+          ]
         )
-      : [];
+      : 'person';
+    if (!deletionChoice) { actionLock.current = false; return; }
+    const deleteSubtree = deletionChoice === 'subtree';
+    const ids = deleteSubtree ? [p.id, ...Array.from(descendants.keys())] : [p.id];
+    const text = deleteSubtree
+      ? `Delete ${ids.length} people including all descendants?`
+      : `Delete only "${label(p)}"? Their descendants will remain as people.`;
 
-    const all = [p, ...kids];
-
-    const text =
-      `Delete ${what} "${label(p)}"?` +
-      (kids.length
-        ? `\n\nThese ${kids.length} children will ALSO be deleted:\n${kids
-            .map(k => '- ' + label(k))
-            .join('\n')}`
-        : '') +
-      '\n\nThis cannot be undone. Type DELETE to confirm:';
-
-    if (!(await ask(text, 'DELETE', 'Delete'))) return;
+    if (!(await ask(text + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) { actionLock.current = false; return; }
 
     setBusy(true);
     setMsg('');
@@ -227,9 +239,10 @@ export default function PersonPage() {
     const { error } = await supabase
       .from('persons')
       .delete()
-      .in('id', all.map(x => x.id));
+      .in('id', ids);
 
     setBusy(false);
+    actionLock.current = false;
 
     if (error) {
       setMsg(error.message);
@@ -237,7 +250,7 @@ export default function PersonPage() {
     }
 
     setData(await loadAllData());
-    setMsg(`Deleted: ${all.map(label).join(', ')}`);
+    setMsg(`Deleted: ${label(p)}`);
   }
 
   const editButton = (p: Person) =>
@@ -310,13 +323,15 @@ export default function PersonPage() {
   }
 
   async function unlink(p: Person, what: string) {
+    if (actionLock.current || busy) return;
+    actionLock.current = true;
     if (
       !(await ask(
-        `Unlink ${what} "${p.given_name} ${p.surname}"?\n\nOnly the connection is removed. Both people stay in the tree.`,
+        `Unlink ${what} "${p.given_name} ${p.surname ?? ''}"?\n\nOnly the connection is removed. Both people stay in the tree.`,
         '',
         'Unlink'
       ))
-    ) return;
+    ) { actionLock.current = false; return; }
 
     setBusy(true);
     setMsg('');
@@ -330,6 +345,7 @@ export default function PersonPage() {
     );
 
     setBusy(false);
+    actionLock.current = false;
 
     if (error) {
       setMsg(error.message);
@@ -338,8 +354,9 @@ export default function PersonPage() {
     }
   }
 
-  const removeButton = (p: Person, what: string) =>
-    canRemove && (
+  const removeButton = (p: Person, what: string) => {
+    const isSpouse = ['wife', 'husband', 'spouse'].includes(what);
+    return canRemove && (
       <>
         <button
           type="button"
@@ -348,34 +365,82 @@ export default function PersonPage() {
           onClick={() => unlink(p, what)}
         >
           🔗 Unlink {what}
-        </button>{' '}
-
-        <button
-          className="btn danger sm"
-          disabled={busy}
-          onClick={() => removeRelative(p, what)}
-        >
-          🗑️ Delete person
         </button>
+        {!isSpouse && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="btn danger sm"
+              disabled={busy}
+              onClick={() => removeRelative(p, what)}
+            >
+              🗑️ Delete person
+            </button>
+          </>
+        )}
       </>
     );
+  };
 
   async function handleDelete() {
-    const m =
-      `Delete "${person!.given_name} ${person!.surname}"?\n\n` +
-      `This person is:\n` +
-      `- Spouse of ${spouses.length} partner(s)\n` +
-      `- Parent of ${children.length} child(ren)\n` +
-      `- Child of ${parents.length} parent(s)\n\n` +
-      `Descendants stay in the tree. Type DELETE to confirm:`;
+    if (actionLock.current || busy) return;
+    actionLock.current = true;
+    const label = (p: Person) =>
+      `${p.given_name} ${p.surname ?? ''}`.trim();
 
-    if (!(await ask(m, 'DELETE', 'Delete'))) return;
+    // Build the descendant list from family-child links. A visited set protects
+    // against malformed cyclic relationships and ensures each person is listed once.
+    const descendants = new Map<string, Person>();
+    const queue = [person!.id];
+
+    while (queue.length) {
+      const parentId = queue.shift()!;
+      const familyIds = data!.families
+        .filter(f => f.husband_id === parentId || f.wife_id === parentId)
+        .map(f => f.id);
+
+      for (const link of data!.familyChildren) {
+        if (!familyIds.includes(link.family_id) || descendants.has(link.child_id) || link.child_id === person!.id) continue;
+        const child = data!.persons.find(p => p.id === link.child_id);
+        if (!child) continue;
+        descendants.set(child.id, child);
+        queue.push(child.id);
+      }
+    }
+
+    const deletionChoice = descendants.size > 0
+      ? await choose(
+          `Choose what to delete for "${label(person!)}". The preview includes ${descendants.size + 1} people:\\n${[label(person!), ...Array.from(descendants.values()).map(label)].join('\\n')}`,
+          [
+            { label: `Delete subtree (${descendants.size + 1} people)`, value: 'subtree' },
+            { label: 'Delete only this person', value: 'person' },
+          ]
+        )
+      : 'person';
+    if (!deletionChoice) { actionLock.current = false; return; }
+    const subtree = deletionChoice === 'subtree';
+
+    const ids = subtree
+      ? [person!.id, ...Array.from(descendants.keys())]
+      : [person!.id];
+
+    const preview = subtree
+      ? `Delete the person and all ${descendants.size} descendants (${ids.length} people)?`
+      : `Delete only "${label(person!)}"? Any children and descendants will remain as people; only this person's relationships will be removed.`;
+
+    if (!(await ask(preview + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) { actionLock.current = false; return; }
 
     setBusy(true);
+    setMsg('');
 
-    const { error } = await deletePersonDirect(person!.id);
+    const { error } = await supabase
+      .from('persons')
+      .delete()
+      .in('id', ids);
 
     setBusy(false);
+    actionLock.current = false;
 
     if (error) {
       setMsg(error.message);
@@ -388,7 +453,7 @@ export default function PersonPage() {
   async function handleProposeDelete() {
     if (
       !confirm(
-        `Propose deletion of "${person!.given_name} ${person!.surname}"?`
+        `Propose deletion of "${person!.given_name} ${person!.surname ?? ''}"?`
       )
     ) return;
 
@@ -399,7 +464,7 @@ export default function PersonPage() {
       targetType: 'person',
       targetId: person!.id,
       payload: { id: person!.id },
-      summary: `Delete person: ${person!.given_name} ${person!.surname}`,
+      summary: `Delete person: ${person!.given_name} ${person!.surname ?? ''}`,
     });
 
     setBusy(false);
@@ -423,7 +488,7 @@ export default function PersonPage() {
 
         <div>
           <h1>
-            {person.given_name} {person.surname}
+            {person.given_name} {person.surname ?? ''}
           </h1>
 
           <div className="sex-tag">
@@ -622,6 +687,9 @@ export default function PersonPage() {
               data.familyChildren,
               data.persons
             );
+            const myParentIds = new Set(parents.map(parent => parent.id));
+            const sharedParents = their.filter(parent => myParentIds.has(parent.id)).length;
+            const siblingType = sharedParents >= 2 ? 'Full sibling' : sharedParents === 1 ? 'Half sibling' : 'Sibling';
 
             return (
               <div key={p.id}>
@@ -634,10 +702,11 @@ export default function PersonPage() {
                     padding: '0 10px',
                   }}
                 >
+                  <strong>{siblingType}</strong>{their.length > 0 && ' · '}
                   {their
                     .map(
                       x =>
-                        `${x.sex === 'M' ? 'Father' : x.sex === 'F' ? 'Mother' : 'Parent'}: ${x.given_name} ${x.surname}`
+                        `${x.sex === 'M' ? 'Father' : x.sex === 'F' ? 'Mother' : 'Parent'}: ${x.given_name} ${x.surname ?? ''}`
                     )
                     .join(' · ')}
                 </div>
@@ -732,7 +801,7 @@ export default function PersonPage() {
 
                 {other && (
                   <small>
-                    {`${p.sex === 'M' ? 'Son' : p.sex === 'F' ? 'Daughter' : 'Child'} of ${other.given_name} ${other.surname}`}
+                    {`${p.sex === 'M' ? 'Son' : p.sex === 'F' ? 'Daughter' : 'Child'} of ${other.given_name} ${other.surname ?? ''}`}
                   </small>
                 )}
 
@@ -815,7 +884,7 @@ export default function PersonPage() {
                 )
                   .map(
                     x =>
-                      `${x.sex === 'M' ? 'Father' : x.sex === 'F' ? 'Mother' : 'Parent'}: ${x.given_name} ${x.surname}`
+                      `${x.sex === 'M' ? 'Father' : x.sex === 'F' ? 'Mother' : 'Parent'}: ${x.given_name} ${x.surname ?? ''}`
                   )
                   .join(' · ')}
               </div>
@@ -828,8 +897,8 @@ export default function PersonPage() {
         siblings.length === 0 &&
         spouses.length === 0 &&
         children.length === 0 && (
-          <div className="card">
-            No family links recorded yet.
+          <div className="card empty-state">
+            No family links recorded yet. Add parents, a spouse, or children to connect this person.
           </div>
         )}
     </div>

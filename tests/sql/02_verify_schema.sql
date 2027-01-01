@@ -32,6 +32,20 @@ BEGIN
      OR has_table_privilege('authenticated','public.family_children','SELECT') THEN
     RAISE EXCEPTION 'Clients have direct SELECT on raw person/family tables';
   END IF;
+  IF to_regclass('public.person_delete_audit') IS NULL THEN
+    RAISE EXCEPTION 'Person deletion audit table is missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='public.person_delete_audit'::regclass AND relrowsecurity) THEN
+    RAISE EXCEPTION 'RLS is not enabled on person_delete_audit';
+  END IF;
+  IF has_table_privilege('anon','public.person_delete_audit','SELECT')
+     OR NOT has_table_privilege('authenticated','public.person_delete_audit','SELECT') THEN
+    RAISE EXCEPTION 'Person deletion audit table grants are incorrect';
+  END IF;
+  IF has_function_privilege('anon','public.admin_bulk_delete_people(uuid[])','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.admin_bulk_delete_people(uuid[])','EXECUTE') THEN
+    RAISE EXCEPTION 'Admin bulk-delete RPC grants are incorrect';
+  END IF;
   IF has_table_privilege('anon','public.change_requests','SELECT')
      OR has_table_privilege('anon','public.edit_history','SELECT') THEN
     RAISE EXCEPTION 'Anonymous users can read private workflow tables';

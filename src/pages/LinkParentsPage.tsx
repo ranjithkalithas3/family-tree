@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { okToCreate, loadAllData, findSpouses, findChildren } from '../lib/api';
+import { okToCreate, loadAllData, findSpouses, findChildren, normalizePersonName } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import PersonSelect, { Data, fullName } from '../components/PersonSelect';
 import DateInput from '../components/DateInput';
@@ -130,6 +130,32 @@ export default function LinkParentsPage() {
   const nameOf = (personId: string) =>
     fullName(data.persons.find(p => p.id === personId));
 
+  // Block spouse links within two relationship steps (parents, children, siblings,
+  // grandparents and grandchildren) before the user reaches the database save.
+  const closeRelativeIds = new Set<string>();
+  const graph = new Map<string, Set<string>>();
+  const connect = (a: string | null, b: string | null) => {
+    if (!a || !b) return;
+    if (!graph.has(a)) graph.set(a, new Set());
+    if (!graph.has(b)) graph.set(b, new Set());
+    graph.get(a)!.add(b); graph.get(b)!.add(a);
+  };
+  data.familyChildren.forEach(link => {
+    const family = data.families.find(item => item.id === link.family_id);
+    if (family) { connect(family.husband_id, link.child_id); connect(family.wife_id, link.child_id); }
+  });
+  const relativesQueue: { id: string; depth: number }[] = [{ id, depth: 0 }];
+  const visitedRelatives = new Set([id]);
+  while (relativesQueue.length) {
+    const current = relativesQueue.shift()!;
+    if (current.depth >= 2) continue;
+    for (const next of graph.get(current.id) ?? []) {
+      if (visitedRelatives.has(next)) continue;
+      visitedRelatives.add(next); closeRelativeIds.add(next);
+      relativesQueue.push({ id: next, depth: current.depth + 1 });
+    }
+  }
+
   const partnersOf = (personId: string) =>
     personId
       ? findSpouses(personId, data.families, data.persons)
@@ -159,10 +185,10 @@ export default function LinkParentsPage() {
       .map((spouse, index) => ({
         key: spouse.id || `new-${index}`,
         id: spouse.id,
-        name: spouse.name.trim(),
+        name: normalizePersonName(spouse.name),
         label: spouse.id
           ? fullName(data.persons.find(p => p.id === spouse.id))
-          : spouse.name.trim(),
+          : normalizePersonName(spouse.name),
         married: spouse.married,
       }))
       .filter(item =>
@@ -204,7 +230,7 @@ export default function LinkParentsPage() {
       namedChildren
         .filter(child => otherOf(child) === key)
         .map(({ name, sex, birth_date }) => ({
-          name: name.trim(),
+          name: normalizePersonName(name),
           sex,
           birth_date,
         }));
@@ -214,7 +240,7 @@ export default function LinkParentsPage() {
         const addedSpouse = added.find(item =>
           choice.id
             ? item.id === choice.id
-            : !item.id && item.name.trim() === choice.name
+            : !item.id && normalizePersonName(item.name) === choice.name
         );
 
         return {
@@ -264,7 +290,7 @@ export default function LinkParentsPage() {
     ].filter(Boolean);
 
     try {
-      if (namesToCheck.length && !(await okToCreate(namesToCheck))) {
+      if (namesToCheck.length && !(await okToCreate(namesToCheck, id => navigate(`/person/${id}`)))) {
         return;
       }
     } catch (e: any) {
@@ -285,7 +311,7 @@ export default function LinkParentsPage() {
           p_father: index === 0 && !parentsAlreadySet ? father || hasFather || null : null,
           p_mother: index === 0 && !parentsAlreadySet ? mother || hasMother || null : null,
           p_spouse: call.spouse || null,
-          p_spouse_name: call.spouse ? null : call.name || null,
+          p_spouse_name: call.spouse ? null : normalizePersonName(call.name) || null,
           p_children: call.children,
         });
 
@@ -303,7 +329,7 @@ export default function LinkParentsPage() {
             {
               p_person: id,
               p_spouse: call.spouse || null,
-              p_spouse_name: call.spouse ? null : call.name,
+              p_spouse_name: call.spouse ? null : normalizePersonName(call.name),
               p_date: call.married,
             }
           );
@@ -389,9 +415,22 @@ export default function LinkParentsPage() {
             <PersonSelect
               data={data}
               value={spouse.id}
-              onChange={value => setSpouse(index, 'id', value)}
+              onChange={value => {
+                if (value) {
+                  const existing = findSpouses(value, data.families, data.persons);
+                  if (existing.length) {
+                    const candidate = data.persons.find(person => person.id === value);
+                    const linkedNames = existing.map(item => fullName(item.spouse)).join(', ');
+                    if (!window.confirm(`${fullName(candidate)} is already linked as a spouse to ${linkedNames}. Continue and add another spouse/family?`)) return;
+                  }
+                }
+                setSpouse(index, 'id', value);
+              }}
+              filterHint="Only people of a different sex are shown. You, close relatives (within two family links), and people already selected are excluded. If a person already has a spouse, you will be asked to confirm."
               filter={person =>
                 person.id !== id &&
+                !closeRelativeIds.has(person.id) &&
+                !spouses.some(existing => existing.spouse.id === person.id) &&
                 (me.sex === 'U' || person.sex !== me.sex) &&
                 !added.some(
                   (item, otherIndex) =>

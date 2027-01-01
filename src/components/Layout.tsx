@@ -30,15 +30,22 @@ export default function Layout() {
       const { count } = await supabase.from('change_requests').select('*', { count: 'exact', head: true }).eq('status', 'pending');
       setPendingCount(count ?? 0);
     }
-    const { count: mine } = await supabase.from('change_requests').select('*', { count: 'exact', head: true })
+    const { data: mine } = await supabase.from('change_requests').select('id,status')
       .eq('requested_by', user.id).in('status', ['pending', 'declined']);
-    setMyPendingCount(mine ?? 0);
+    let dismissed: string[] = [];
+    try {
+      const value = JSON.parse(localStorage.getItem(`family-tree-dismissed-declined:${user.id}`) ?? '[]');
+      if (Array.isArray(value)) dismissed = value.filter((id): id is string => typeof id === 'string');
+    } catch { /* treat unreadable preferences as not dismissed */ }
+    setMyPendingCount((mine ?? []).filter(item => item.status === 'pending' || !dismissed.includes(item.id)).length);
   }
 
   useEffect(() => {
     loadCounts();
     const t = setInterval(loadCounts, 30000);
-    return () => clearInterval(t);
+    const refresh = () => { void loadCounts(); };
+    window.addEventListener('declined-notifications-updated', refresh);
+    return () => { clearInterval(t); window.removeEventListener('declined-notifications-updated', refresh); };
   }, [location.pathname, role, user?.id]);
 
   async function handleSignOut() { await signOut(); navigate('/login'); }
@@ -51,10 +58,10 @@ export default function Layout() {
         <div className="header-user">
           <Language />
           {isLoggedIn && canApprove(role) && pendingCount > 0 && (
-            <Link to="/change-requests" className="badge admin">{pendingCount}</Link>
+            <Link to="/change-requests" className="badge admin" aria-label={`${pendingCount} pending approvals`}>{pendingCount}</Link>
           )}
           {isLoggedIn && myPendingCount > 0 && (
-            <Link to="/home" className="badge">{myPendingCount}</Link>
+            <Link to="/home" className="badge" aria-label={`${myPendingCount} of your request notifications`}>{myPendingCount}</Link>
           )}
           {isLoggedIn ? (
             <>

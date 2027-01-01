@@ -23,7 +23,7 @@ function Details({ payload, names }: { payload: Record<string, any>; names: Map<
 
 export default function ChangeRequestsPage() {
   const [names, setNames] = useState(new Map<string, string>());
-  useEffect(() => { loadAllData().then(d => setNames(new Map(d.persons.map(p => [p.id, `${p.given_name} ${p.surname}`])))); }, []);
+  useEffect(() => { loadAllData().then(d => setNames(new Map(d.persons.map(p => [p.id, `${p.given_name ?? ''} ${p.surname ?? ''}`.trim()])))); }, []);
   const { role, refreshRole } = useAuth();
   const [requests, setRequests] = useState<ChangeRequest[]>([]);
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,7 @@ export default function ChangeRequestsPage() {
   return (
     <div>
       <h1 className="page-title">✅ Pending Approvals ({requests.length})</h1>
-      {requests.length === 0 ? <div className="card">No pending requests.</div> : (
+      {requests.length === 0 ? <div className="card empty-state">No pending requests to review.</div> : (
         requests.map(r => (
           <div key={r.id} className="request-row">
             <div style={{ flex: 1 }}>

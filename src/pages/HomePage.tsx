@@ -11,6 +11,36 @@ export default function HomePage() {
   const [stats, setStats] = useState({ persons: 0, families: 0 });
   const [myRequests, setMyRequests] = useState<ChangeRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dismissedDeclined, setDismissedDeclined] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!user) { setDismissedDeclined([]); return; }
+    try {
+      const saved = JSON.parse(localStorage.getItem(`family-tree-dismissed-declined:${user.id}`) ?? '[]');
+      setDismissedDeclined(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []);
+    } catch { setDismissedDeclined([]); }
+  }, [user?.id]);
+
+  function dismissDeclined(id: string) {
+    if (!user) return;
+    setDismissedDeclined(current => {
+      const next = [...new Set([...current, id])];
+      try { localStorage.setItem(`family-tree-dismissed-declined:${user.id}`, JSON.stringify(next)); } catch { /* keep current-session dismissal */ }
+      window.dispatchEvent(new Event('declined-notifications-updated'));
+      return next;
+    });
+  }
+
+  function clearDeclined() {
+    if (!user) return;
+    const ids = myRequests.filter(r => r.status === 'declined').map(r => r.id);
+    setDismissedDeclined(current => {
+      const next = [...new Set([...current, ...ids])];
+      try { localStorage.setItem(`family-tree-dismissed-declined:${user.id}`, JSON.stringify(next)); } catch { /* keep current-session dismissal */ }
+      window.dispatchEvent(new Event('declined-notifications-updated'));
+      return next;
+    });
+  }
 
   useEffect(() => {
     (async () => {
@@ -26,7 +56,7 @@ export default function HomePage() {
   }, [user]);
 
   const pending = myRequests.filter(r => r.status === 'pending');
-  const declined = myRequests.filter(r => r.status === 'declined');
+  const declined = myRequests.filter(r => r.status === 'declined' && !dismissedDeclined.includes(r.id));
 
   if (loading) return <div>Loading...</div>;
 
@@ -73,11 +103,11 @@ export default function HomePage() {
       )}
       {declined.length > 0 && (
         <div className="card">
-          <h3>❌ Declined requests</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><h3>❌ Declined requests</h3><button type="button" className="btn sm secondary" onClick={clearDeclined}>Clear all</button></div>
           {declined.slice(0, 5).map(r => (
             <div key={r.id} className="request-row">
               <div><strong>{r.summary ?? r.operation}</strong><div className="meta">Reason: {r.decline_reason}</div></div>
-              <span className="status-badge declined">Declined</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="status-badge declined">Declined</span><button type="button" className="btn sm secondary" aria-label={`Dismiss declined request ${r.summary ?? r.operation}`} onClick={() => dismissDeclined(r.id)}>Dismiss</button></div>
             </div>
           ))}
         </div>

@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { loadAllData, submitChangeRequest, approveRequest } from '../lib/api';
+import { loadAllData, submitChangeRequest, approveRequest, okToCreate } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import PersonSelect, { Data, fullName } from '../components/PersonSelect';
 import DateInput from '../components/DateInput';
@@ -138,6 +138,10 @@ export default function AddMePage() {
       setError('Given name is required');
       return;
     }
+
+    try {
+      if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
+    } catch (e: any) { setError(e.message || 'Unable to check for duplicate names.'); return; }
 
     await submitRequest({
       operation: 'create',

@@ -1,5 +1,5 @@
 import PhotoCrop from '../components/PhotoCrop';
-import { ask } from '../lib/dialog';
+import { ask, choose } from '../lib/dialog';
 import { uploadPhoto, updatePersonDirect } from '../lib/api';
 import DateInput from '../components/DateInput';
 import { useState } from 'react';
@@ -22,7 +22,12 @@ export default function AddPersonPage() {
     e.preventDefault();
     if (!user) return;
     if (!form.given_name.trim()) { setError('Please enter the given name'); return; }
-    if (!(await okToCreate([`${form.given_name} ${form.surname}`]))) return;
+    try {
+      if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
+    } catch (e: any) {
+      setError(e?.message || 'Unable to check for duplicate names.');
+      return;
+    }
     setBusy(true); setError('');
     const values = { ...form, sex: form.sex as 'M' | 'F' | 'U', birth_date: form.birth_date || null, birth_place: form.birth_place || null, notes: form.notes || null };
     if (role === 'admin' || role === 'super_admin') {
@@ -34,8 +39,13 @@ export default function AddPersonPage() {
         const saved = up.error ? up : await updatePersonDirect(data.id, { photo_url: up.url });
         if (saved.error) await ask('Person added, but the photo was not saved. You can add it from Edit.', '', 'OK', false);
       }
-      const next = await ask(`${form.given_name} has been added.`, '', 'Add family details', true);
-      navigate(next ? `/family/${data.id}` : `/person/${data.id}`);
+      const next = await choose(`${form.given_name} has been added. What would you like to do next?`, [
+        { label: 'Add family details', value: 'family' },
+        { label: 'View profile', value: 'profile' },
+      ]);
+      if (next === 'family') navigate(`/family/${data.id}`);
+      else if (next === 'profile') navigate(`/person/${data.id}`);
+      else navigate(-1);
     } else {
       const { error } = await submitChangeRequest({ operation: 'create', targetType: 'person', targetId: null, payload: values, summary: `Add person: ${form.given_name} ${form.surname}` });
       setBusy(false);
@@ -52,7 +62,7 @@ export default function AddPersonPage() {
       <form onSubmit={handleCreate}>
         <div className="card" onInput={() => setError('')}>
           <label>Given name *</label>
-          <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.given_name} onChange={e => set('given_name', e.target.value)} />
+          <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.given_name} onChange={e => set('given_name', e.target.value)} required />
           <label>Surname</label>
           <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.surname} onChange={e => set('surname', e.target.value)} />
           <label>Sex</label>
@@ -67,7 +77,7 @@ export default function AddPersonPage() {
           <textarea value={form.notes} onChange={e => set('notes', e.target.value)} />
         </div>
         {(role === 'admin' || role === 'super_admin') && <><label>Photo (optional)</label><PhotoCrop onChange={setPhoto} /></>}
-          {error && <div className="error-msg">{error}</div>}
+
           <div style={{ display: 'flex', gap: 8 }}>
           <button type="submit" className="btn success" disabled={busy}>{busy ? 'Creating...' : 'Add person'}</button>
           <button type="button" className="btn secondary" onClick={() => navigate('/tree')}>Cancel</button>
