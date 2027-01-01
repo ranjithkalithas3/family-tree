@@ -126,7 +126,7 @@ export default function ReportsPage() {
         <h3>Descendant report ({descendants.length} people)</h3>
         {descendants.slice(0, 100).map(d => (
           <div key={d.person.id} style={{ paddingLeft: d.depth * 16, marginBottom: 4, fontSize: '0.9rem' }}>
-            {'└'.repeat(Math.min(d.depth, 3))} {d.person.given_name} {d.person.surname}
+            {'└'.repeat(Math.min(d.depth, 3))} {d.person.given_name} {d.person.surname ?? ''}
             {d.person.birth_date && <span style={{ color: '#94a3b8' }}> ({d.person.birth_date})</span>}
           </div>
         ))}
