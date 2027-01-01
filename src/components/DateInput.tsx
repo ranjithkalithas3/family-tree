@@ -2,7 +2,8 @@ const M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT',
 
 // shows a calendar, stores the GEDCOM form "12 MAR 1950"
 export default function DateInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const m = value.match(/^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/);
   const iso = m ? `${m[3]}-${String(M.indexOf(m[2].toUpperCase()) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
   const isFuture = !!iso && iso > today;
