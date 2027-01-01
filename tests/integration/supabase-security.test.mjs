@@ -122,6 +122,7 @@ async function cleanup() {
     await admin.from('change_requests').delete().in('requested_by', userIds);
     await admin.from('edit_history').delete().in('user_id', userIds);
     await admin.from('user_roles').delete().in('user_id', userIds);
+    await admin.from('person_delete_audit').delete().in('actor_id', userIds);
     for (const u of users) {
       const { error } = await admin.auth.admin.deleteUser(u.id);
       if (error) throw error;
@@ -292,6 +293,38 @@ try {
     const reqId = await requestRelative(userA, 'child', `ApprovedChild-${tag}`, 'U', ids.a);
     const { error } = await adminUser.rpc('approve_change_request', { request_id: reqId });
     assert.ifError(error);
+  });
+  await test('Normal user cannot bulk-delete people or read deletion audit', async () => {
+    const bulkOne = await insertPerson({ name: 'BulkOne-' + tag, sex: 'M' });
+    const bulkTwo = await insertPerson({ name: 'BulkTwo-' + tag, sex: 'F' });
+    const { error } = await userA.rpc('admin_bulk_delete_people', { p_person_ids: [bulkOne, bulkTwo] });
+    assert.ok(error, 'Expected normal-user bulk deletion to be denied');
+    const { data, error: readError } = await userA.from('person_delete_audit').select('id');
+    assert.ifError(readError);
+    assert.equal(data?.length ?? 0, 0, 'Normal user must not read admin deletion audit');
+    const { data: stillThere, error: personError } = await admin.from('persons').select('id').in('id', [bulkOne, bulkTwo]);
+    assert.ifError(personError);
+    assert.equal(stillThere?.length, 2, 'Denied request must not delete people');
+  });
+  await test('Admin bulk deletion is atomic and writes a readable audit snapshot', async () => {
+    const bulkOne = await insertPerson({ name: 'BulkAuditOne-' + tag, sex: 'M' });
+    const bulkTwo = await insertPerson({ name: 'BulkAuditTwo-' + tag, sex: 'F' });
+    await insertFamily(bulkOne, bulkTwo);
+    const { data: result, error } = await adminUser.rpc('admin_bulk_delete_people', { p_person_ids: [bulkOne, bulkTwo] });
+    assert.ifError(error);
+    assert.equal(result?.deleted_count, 2);
+    assert.ok(result?.audit_id, 'Expected audit identifier');
+    const { data: deleted, error: deletedError } = await admin.from('persons').select('id').in('id', [bulkOne, bulkTwo]);
+    assert.ifError(deletedError);
+    assert.equal(deleted?.length ?? 0, 0, 'Selected people should be deleted');
+    const { data: audit, error: auditError } = await adminUser.from('person_delete_audit')
+      .select('id,deleted_count,deleted_people').eq('id', result.audit_id).single();
+    assert.ifError(auditError);
+    assert.equal(audit.deleted_count, 2);
+    assert.equal(audit.deleted_people.length, 2, 'Audit should preserve both deleted person snapshots');
+    const { data: hiddenAudit, error: hiddenError } = await userA.from('person_delete_audit').select('id').eq('id', result.audit_id);
+    assert.ifError(hiddenError);
+    assert.equal(hiddenAudit?.length ?? 0, 0, 'Audit must remain hidden from normal users');
   });
   await test('Normal user cannot promote another user', async () => {
     const { error } = await userA.rpc('set_user_role', { p_user: users.find(x=>x.role==='normalB').id, p_role: 'admin' });
