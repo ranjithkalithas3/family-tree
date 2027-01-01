@@ -38,6 +38,7 @@ export function choose(
     modal.setAttribute('aria-modal', 'true');
     const paragraph = document.createElement('p');
     paragraph.textContent = message;
+    paragraph.style.whiteSpace = 'pre-wrap';
     const row = document.createElement('div');
     row.className = 'action-row';
     const close = (value: string | null) => {
