@@ -15,6 +15,7 @@ export default function ListPage() {
   const [q, setQ] = useState(searchParams.get('q') ?? '');
   const [only, setOnly] = useState(0);
   const [connection, setConnection] = useState('all');
+  const [showIncomplete, setShowIncomplete] = useState(false);
   const issue = searchParams.get('issue') ?? '';
   useEffect(() => { loadAllData().then(setData); }, []);
   useEffect(() => { setQ(searchParams.get('q') ?? ''); }, [searchParams]);
@@ -44,7 +45,10 @@ export default function ListPage() {
       : issue === 'missing-birth-date' ? !p.birth_date
       : issue === 'unconnected' ? !connectedIds.has(p.id)
       : true;
+    const explicitlyShowingIncomplete = showIncomplete || !!issue || connection === 'unconnected';
+    const completeForDefaultList = ['M', 'F'].includes(p.sex) && gen.has(p.id) && connectedIds.has(p.id);
     return match(fullName(p)) && qualityMatch && (!only || gen.get(p.id)! + 1 === only)
+      && (explicitlyShowingIncomplete || completeForDefaultList)
       && (connection === 'all' || (connection === 'connected' ? connectedIds.has(p.id) : !connectedIds.has(p.id)));
   }).sort((a, b) => (gen.get(a.id) ?? 0) - (gen.get(b.id) ?? 0));
 
@@ -53,6 +57,7 @@ export default function ListPage() {
       <h2>{families ? `Families (${couples.length})` : `People (${people.length})`}</h2>
       {issue && <p>Data quality filter: <strong>{({ 'missing-surname': 'Missing surname', 'unknown-sex': 'Unknown gender', 'missing-birth-date': 'Missing birth date', unconnected: 'Unconnected people' } as Record<string, string>)[issue] ?? 'Unknown filter'}</strong> · <Link to="/list/people">Clear filter</Link></p>}
       <input placeholder="Search" value={q} onChange={e => { setQ(e.target.value); setSearchParams(e.target.value ? { q: e.target.value } : {}); }} />
+      {!families && <label className="incomplete-toggle"><input type="checkbox" checked={showIncomplete} onChange={e => setShowIncomplete(e.target.checked)} /> Show incomplete records (unknown gender, missing generation, or no family links)</label>}
       {!families && <div className="list-filters"><select aria-label="Filter by generation" value={only} onChange={e => setOnly(+e.target.value)}>
         <option value={0}>All generations</option>
         {[...new Set(gen.values())].sort((a, b) => a - b).map(g => <option key={g} value={g + 1}>Generation {g + 1}</option>)}
