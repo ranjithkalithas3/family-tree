@@ -224,8 +224,10 @@ export default function LinkParentsPage() {
           married: addedSpouse?.married ?? '',
         };
       })
+      // Include selected existing spouses as well as typed spouses.
+      // Keep a completely blank row out of the save calls.
       .filter(call =>
-        !call.spouse || call.children.length > 0 || !!call.married
+        !!call.spouse || !!call.name || call.children.length > 0 || !!call.married
       );
 
     if (!choices.length && namedChildren.length) {
@@ -400,6 +402,7 @@ export default function LinkParentsPage() {
                 <label>Not found? Type the name to create</label>
                 <input
                   autoComplete="off"
+                  autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
                   value={spouse.name}
@@ -448,6 +451,7 @@ export default function LinkParentsPage() {
 
             <input
               autoComplete="off"
+              autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
               value={child.name}
