@@ -62,7 +62,7 @@ export default function ListPage() {
         <option value={0}>All generations</option>
         {[...new Set(gen.values())].sort((a, b) => a - b).map(g => <option key={g} value={g + 1}>Generation {g + 1}</option>)}
       </select><select aria-label="Filter connected people" value={connection} onChange={e => setConnection(e.target.value)}><option value="all">All people</option><option value="connected">Connected people</option><option value="unconnected">Unconnected people</option></select></div>}
-      {(families ? couples : people).length === 0 && <p>No people match these filters. Try clearing the search or changing the filters.</p>}
+      {(families ? couples : people).length === 0 && <p className="empty-state">No matching people. Clear the search or adjust the filters.</p>}
       <div style={{ overflowX: 'auto' }}>
         <table className="list-table">
           <thead><tr>{(families ? ['S.No', 'Husband', 'Wife'] : ['S.No', 'Name', 'Gender', 'Gen']).map(h => <th key={h}>{h}</th>)}</tr></thead>
