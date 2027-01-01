@@ -23,7 +23,7 @@ function Details({ payload, names }: { payload: Record<string, any>; names: Map<
 
 export default function ChangeRequestsPage() {
   const [names, setNames] = useState(new Map<string, string>());
-  useEffect(() => { loadAllData().then(d => setNames(new Map(d.persons.map(p => [p.id, `${p.given_name} ${p.surname}`])))); }, []);
+  useEffect(() => { loadAllData().then(d => setNames(new Map(d.persons.map(p => [p.id, `${p.given_name ?? ''} ${p.surname ?? ''}`.trim()])))); }, []);
   const { role, refreshRole } = useAuth();
   const [requests, setRequests] = useState<ChangeRequest[]>([]);
   const [busy, setBusy] = useState(false);
