@@ -82,8 +82,8 @@ export default function TreePage() {
       </button>}
     </div>
   );
-  if (error) return <div className="card">{error}{actions}</div>;
-  if (!tree) return <div>Loading tree...</div>;
+  if (error) return <div className="card empty-state">{error}{actions}</div>;
+  if (!tree) return <div className="card empty-state">Loading tree...</div>;
 
   return (
     <div>
