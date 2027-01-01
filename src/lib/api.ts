@@ -439,6 +439,9 @@ export function normalizePersonName(value: unknown): string {
   return typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
 }
 
+// In-flight request guard shared by all forms to stop duplicate taps.
+const activeChangeRequestKeys = new Set<string>();
+
 // Submit a change request instead of directly changing data.
 export async function submitChangeRequest(params: {
   operation: 'create' | 'update' | 'delete' | 'claim';
@@ -462,23 +465,37 @@ export async function submitChangeRequest(params: {
     return { data: null, error: new Error('Not signed in') };
   }
 
-  const { data, error } = await supabase
-    .from('change_requests')
-    .insert({
-      requested_by: userData.user.id,
-      target_type: params.targetType,
-      target_id: params.targetId,
-      operation: params.operation,
-      payload: normalizedPayload,
-      summary: params.summary,
-    })
-    .select('id')
-    .single();
+  // Prevent rapid repeat taps from creating duplicate pending requests while the
+  // first insert is still in flight (common on mobile when the UI has not rerendered).
+  const requestKey = JSON.stringify([
+    userData.user.id, params.operation, params.targetType, params.targetId, normalizedPayload,
+  ]);
+  if (activeChangeRequestKeys.has(requestKey)) {
+    return { data: null, error: new Error('This request is already being submitted. Please wait.') };
+  }
 
-  return {
-    data: data ? { id: data.id } : null,
-    error,
-  };
+  activeChangeRequestKeys.add(requestKey);
+  try {
+    const { data, error } = await supabase
+      .from('change_requests')
+      .insert({
+        requested_by: userData.user.id,
+        target_type: params.targetType,
+        target_id: params.targetId,
+        operation: params.operation,
+        payload: normalizedPayload,
+        summary: params.summary,
+      })
+      .select('id')
+      .single();
+
+    return {
+      data: data ? { id: data.id } : null,
+      error,
+    };
+  } finally {
+    activeChangeRequestKeys.delete(requestKey);
+  }
 }
 
 export async function approveRequest(
