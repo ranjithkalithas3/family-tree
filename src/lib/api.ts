@@ -546,12 +546,16 @@ export async function updatePersonDirect(
   id: string,
   changes: Partial<Person>
 ): Promise<{ error: any }> {
-  const dateValidationError = validatePersonDatePayload(changes as Record<string, any>);
+  const normalizedChanges = { ...changes,
+    ...(changes.given_name !== undefined ? { given_name: normalizePersonName(changes.given_name) } : {}),
+    ...(changes.surname !== undefined ? { surname: normalizePersonName(changes.surname) } : {}),
+  };
+  const dateValidationError = validatePersonDatePayload(normalizedChanges as Record<string, any>);
   if (dateValidationError) return { error: new Error(dateValidationError) };
 
   const { error } = await supabase.rpc('update_person_details', {
     p_id: id,
-    p_changes: changes,
+    p_changes: normalizedChanges,
   });
 
   return { error };
