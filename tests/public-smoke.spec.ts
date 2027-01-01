@@ -91,3 +91,46 @@ test.afterEach(async ({ page }, testInfo) => {
     console.log('[failed page body]', (await page.locator('body').innerText()).slice(0, 4000));
   }
 });
+
+
+test('responsive layout fits narrow phones through large desktop widths', async ({ page }) => {
+  await page.goto('/#/tree');
+  for (const width of [320, 360, 375, 390, 430, 600, 768, 800, 801, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: width <= 430 ? 780 : 900 });
+    await page.waitForTimeout(30);
+    const layout = await page.evaluate(() => {
+      const header = document.querySelector('.app-header')?.getBoundingClientRect();
+      const search = document.querySelector('.header-search')?.getBoundingClientRect();
+      const content = document.querySelector('.main-content')?.getBoundingClientRect();
+      return {
+        viewport: document.documentElement.clientWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        headerRight: header?.right ?? 0,
+        searchLeft: search?.left ?? 0,
+        searchRight: search?.right ?? 0,
+        contentRight: content?.right ?? 0,
+        viewportMeta: document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '',
+      };
+    });
+    expect(layout.documentWidth, `document overflow at ${width}px: ${JSON.stringify(layout)}`).toBeLessThanOrEqual(width + 1);
+    expect(layout.bodyWidth, `body overflow at ${width}px: ${JSON.stringify(layout)}`).toBeLessThanOrEqual(width + 1);
+    expect(layout.headerRight).toBeLessThanOrEqual(width + 1);
+    expect(layout.searchRight).toBeLessThanOrEqual(width + 1);
+    expect(layout.searchLeft).toBeGreaterThanOrEqual(-1);
+    expect(layout.contentRight).toBeLessThanOrEqual(width + 1);
+    expect(layout.viewportMeta).not.toMatch(/user-scalable=no|maximum-scale=1(?:\.0)?(?:,|$)/i);
+  }
+});
+
+test('mobile navigation remains reachable above the device safe area', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/#/tree');
+  const nav = page.locator('.sidebar');
+  await expect(nav).toBeVisible();
+  const box = await nav.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(box!.y + box!.height).toBeGreaterThanOrEqual(600);
+  await expect(page.locator('.header-search input')).toBeVisible();
+});
