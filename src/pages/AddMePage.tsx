@@ -139,7 +139,9 @@ export default function AddMePage() {
       return;
     }
 
-    if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
+    try {
+      if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
+    } catch (e: any) { setError(e.message || 'Unable to check for duplicate names.'); return; }
 
     await submitRequest({
       operation: 'create',
