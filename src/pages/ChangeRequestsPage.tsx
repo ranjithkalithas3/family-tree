@@ -55,7 +55,7 @@ export default function ChangeRequestsPage() {
   return (
     <div>
       <h1 className="page-title">✅ Pending Approvals ({requests.length})</h1>
-      {requests.length === 0 ? <div className="card">No pending requests.</div> : (
+      {requests.length === 0 ? <div className="card empty-state">No pending requests to review.</div> : (
         requests.map(r => (
           <div key={r.id} className="request-row">
             <div style={{ flex: 1 }}>
