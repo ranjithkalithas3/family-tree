@@ -3,7 +3,7 @@ import DateInput from '../components/DateInput';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { submitChangeRequest, approveRequest } from '../lib/api';
+import { submitChangeRequest, approveRequest, okToCreate, normalizePersonName } from '../lib/api';
 import type { Person } from '../lib/types';
 import { supabase } from '../lib/supabase';
 
@@ -94,12 +94,14 @@ export default function AddRelativePage() {
       return;
     }
 
+    if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
+
     setBusy(true);
     setError('');
 
     const payload = {
-      given_name: form.given_name,
-      surname: form.surname,
+      given_name: normalizePersonName(form.given_name),
+      surname: normalizePersonName(form.surname),
       sex: form.sex,
       birth_date: form.birth_date || null,
       birth_place: form.birth_place || null,
