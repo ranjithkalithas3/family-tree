@@ -2,7 +2,7 @@
 import MarriageDate from '../components/MarriageDate';
 import TamilName from '../components/TamilName';
 import { avatarOf } from '../lib/avatar';
-import { ask } from '../lib/dialog';
+import { ask, choose } from '../lib/dialog';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -215,11 +215,17 @@ export default function PersonPage() {
         queue.push(child.id);
       }
     }
-    const deleteSubtree = descendants.size > 0 && window.confirm(
-      `Delete "${label(p)}" and the entire descendant subtree?\n\n` +
-      `${descendants.size + 1} people: ${[label(p), ...Array.from(descendants.values()).map(label)].join(', ')}\n\n` +
-      'Choose OK for the full subtree, or Cancel to delete only this person.'
-    );
+    const deletionChoice = descendants.size > 0
+      ? await choose(
+          `Choose what to delete for "${label(p)}". The preview includes ${descendants.size + 1} people: ${[label(p), ...Array.from(descendants.values()).map(label)].join(', ')}.`,
+          [
+            { label: `Delete subtree (${descendants.size + 1} people)`, value: 'subtree' },
+            { label: 'Delete only this person', value: 'person' },
+          ]
+        )
+      : 'person';
+    if (!deletionChoice) { actionLock.current = false; return; }
+    const deleteSubtree = deletionChoice === 'subtree';
     const ids = deleteSubtree ? [p.id, ...Array.from(descendants.keys())] : [p.id];
     const text = deleteSubtree
       ? `Delete ${ids.length} people including all descendants?`
@@ -403,14 +409,17 @@ export default function PersonPage() {
       }
     }
 
-    const subtree = descendants.size > 0
-      ? window.confirm(
-          `Delete "${label(person!)}" and the entire descendant subtree?\n\n` +
-          `${descendants.size + 1} people will be deleted:\n` +
-          [label(person!), ...Array.from(descendants.values()).map(label)].join('\n') +
-          '\n\nChoose OK to delete the whole subtree. Choose Cancel to delete only this person.'
+    const deletionChoice = descendants.size > 0
+      ? await choose(
+          `Choose what to delete for "${label(person!)}". The preview includes ${descendants.size + 1} people:\\n${[label(person!), ...Array.from(descendants.values()).map(label)].join('\\n')}`,
+          [
+            { label: `Delete subtree (${descendants.size + 1} people)`, value: 'subtree' },
+            { label: 'Delete only this person', value: 'person' },
+          ]
         )
-      : false;
+      : 'person';
+    if (!deletionChoice) { actionLock.current = false; return; }
+    const subtree = deletionChoice === 'subtree';
 
     const ids = subtree
       ? [person!.id, ...Array.from(descendants.keys())]
