@@ -47,6 +47,12 @@ test('public page does not overflow the mobile viewport horizontally', async ({ 
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
 });
 
+test('public visitors never see admin bulk-delete controls', async ({ page }) => {
+  await page.goto('/#/list/people');
+  await expect(page.locator('[aria-label="Admin bulk delete"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /delete selected/i })).toHaveCount(0);
+});
+
 test('unknown routes safely return to the public tree', async ({ page }) => {
   await page.goto('/#/route-that-does-not-exist');
   await expect(page.getByText('No family data. An admin needs to import the GEDCOM file first.')).toBeVisible();
