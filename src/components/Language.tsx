@@ -20,25 +20,25 @@ export default function Language() {
     let stopped = false;
     const changed = new Map<Node, { en: string; ta: string }>(); // to switch back without reloading
     (async () => {
-      let res: any = await supabase.from('persons').select('given_name,surname,given_name_ta,surname_ta');
-      if (res.error) res = await supabase.from('persons').select('given_name,surname');
+      // Use the public view: clients intentionally cannot SELECT persons directly.
+      const res: any = await supabase.from('public_persons').select('given_name,surname,given_name_ta,surname_ta');
       if (stopped) return;
       const names = new Set<string>();
-      const saved: [string, string][] = [];
-      for (const p of res.data ?? []) {
-        for (const key of ['given_name', 'surname']) {
-          const en: string = p[key] ?? '', ta: string = p[`${key}_ta`] ?? '';
-          if (ta && en && !/[A-Za-z]/.test(ta)) saved.push([en, ta]);
-          (en.match(/[A-Za-z]+/g) ?? []).forEach(w => names.add(w));
-        }
+      const saved: [string, string][] =      for (const p of res.data ?? []) {
+        if (p.given_name_ta && p.given_name && !/[A-Za-z]/.test(p.given_name_ta))
+          saved.push([p.given_name, p.given_name_ta]);
+        if (p.surname_ta && p.surname && !/[A-Za-z]/.test(p.surname_ta))
+          saved.push([p.surname, p.surname_ta]);
+        (p.given_name?.match(/[A-Za-z]+/g) ?? []).forEach((w: string) => names.add(w));
+        (p.surname?.match(/[A-Za-z]+/g) ?? []).forEach((w: string) => names.add(w));
       }
       const words = await supabase.from('name_words').select('en,ta');
       remember(words.data ?? []);
       await askGoogle([...names]);
       if (stopped) return;
       for (const p of res.data ?? []) {
-        if (p.given_name && p.surname && p.given_name_ta)
-          saved.push([`${p.given_name} ${p.surname}`, `${p.given_name_ta} ${p.surname_ta ?? ''}`.trim()]);
+        if (p.given_name && p.surname && p.given_name_ta && p.surname_ta)
+          saved.push([p.given_name + ' ' + p.surname, p.given_name_ta + ' ' + p.surname_ta]);
       }
       saved.sort((a, b) => b[0].length - a[0].length);
       const translate = (node: Node) => {
