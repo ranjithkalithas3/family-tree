@@ -26,6 +26,8 @@ export default function HomePage() {
     setDismissedDeclined(current => {
       const next = [...new Set([...current, id])];
       try { localStorage.setItem(`family-tree-dismissed-declined:${user.id}`, JSON.stringify(next)); } catch { /* keep current-session dismissal */ }
+      window.dispatchEvent(new Event('declined-notifications-updated'));
+      window.dispatchEvent(new Event('declined-notifications-updated'));
       return next;
     });
   }
