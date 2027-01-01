@@ -877,8 +877,8 @@ export default function PersonPage() {
         siblings.length === 0 &&
         spouses.length === 0 &&
         children.length === 0 && (
-          <div className="card">
-            No family links recorded yet.
+          <div className="card empty-state">
+            No family links recorded yet. Add parents, a spouse, or children to connect this person.
           </div>
         )}
     </div>
