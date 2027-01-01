@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { loadAllData } from '../lib/api';
 import { Data, fullName } from '../components/PersonSelect';
 import { generationsOf } from '../lib/family';
@@ -11,9 +11,11 @@ const link = (p: Person) => <Link to={`/person/${p.id}`}>{fullName(p)}</Link>;
 export default function ListPage() {
   const { kind } = useParams<{ kind: string }>();
   const [data, setData] = useState<Data | null>(null);
-  const [q, setQ] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [q, setQ] = useState(searchParams.get('q') ?? '');
   const [only, setOnly] = useState(0);
   useEffect(() => { loadAllData().then(setData); }, []);
+  useEffect(() => { setQ(searchParams.get('q') ?? ''); }, [searchParams]);
   if (!data) return <div>Loading...</div>;
   const gen = generationsOf(data);
   const byId = new Map(data.persons.map(p => [p.id, p]));
@@ -35,7 +37,7 @@ export default function ListPage() {
   return (
     <div className="card">
       <h2>{families ? `Families (${couples.length})` : `People (${people.length})`}</h2>
-      <input placeholder="Search" value={q} onChange={e => setQ(e.target.value)} />
+      <input placeholder="Search" value={q} onChange={e => { setQ(e.target.value); setSearchParams(e.target.value ? { q: e.target.value } : {}); }} />
       {!families && <select value={only} onChange={e => setOnly(+e.target.value)}>
         <option value={0}>All generations</option>
         {[...new Set(gen.values())].sort((a, b) => a - b).map(g => <option key={g} value={g + 1}>Generation {g + 1}</option>)}
