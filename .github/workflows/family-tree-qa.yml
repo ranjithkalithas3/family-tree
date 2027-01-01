@@ -37,8 +37,8 @@ jobs:
         run: npm ci
       - name: Install Playwright test runner
         run: npm install --no-save @playwright/test
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install Chromium, Firefox and WebKit
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: Build with non-production placeholder configuration
         env:
           VITE_SUPABASE_URL: https://qa-placeholder.invalid
