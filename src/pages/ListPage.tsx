@@ -120,7 +120,7 @@ export default function ListPage() {
           const names = (entry.deleted_people ?? []).map((person: any) => [person.given_name, person.surname].filter(Boolean).join(' ')).filter(Boolean);
           return <details key={entry.id} className="request-row"><summary>{entry.deleted_count} people · {new Date(entry.created_at).toLocaleString()}</summary><p>{names.join(', ')}</p><small>Audit ID: {entry.id}</small></details>;
         })}
-      </section>
+      </section>}
     </div>
   );
 }
