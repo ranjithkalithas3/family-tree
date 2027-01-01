@@ -1,5 +1,5 @@
 import PhotoCrop from '../components/PhotoCrop';
-import { ask } from '../lib/dialog';
+import { ask, choose } from '../lib/dialog';
 import { uploadPhoto, updatePersonDirect } from '../lib/api';
 import DateInput from '../components/DateInput';
 import { useState } from 'react';
@@ -34,8 +34,13 @@ export default function AddPersonPage() {
         const saved = up.error ? up : await updatePersonDirect(data.id, { photo_url: up.url });
         if (saved.error) await ask('Person added, but the photo was not saved. You can add it from Edit.', '', 'OK', false);
       }
-      const next = await ask(`${form.given_name} has been added.`, '', 'Add family details', true);
-      navigate(next ? `/family/${data.id}` : `/person/${data.id}`);
+      const next = await choose(`${form.given_name} has been added. What would you like to do next?`, [
+        { label: 'Add family details', value: 'family' },
+        { label: 'View profile', value: 'profile' },
+      ]);
+      if (next === 'family') navigate(`/family/${data.id}`);
+      else if (next === 'profile') navigate(`/person/${data.id}`);
+      else navigate(-1);
     } else {
       const { error } = await submitChangeRequest({ operation: 'create', targetType: 'person', targetId: null, payload: values, summary: `Add person: ${form.given_name} ${form.surname}` });
       setBusy(false);
