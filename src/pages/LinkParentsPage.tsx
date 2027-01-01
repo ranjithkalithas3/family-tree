@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { okToCreate, loadAllData, findSpouses, findChildren } from '../lib/api';
+import { okToCreate, loadAllData, findSpouses, findChildren, normalizePersonName } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import PersonSelect, { Data, fullName } from '../components/PersonSelect';
 import DateInput from '../components/DateInput';
@@ -185,10 +185,10 @@ export default function LinkParentsPage() {
       .map((spouse, index) => ({
         key: spouse.id || `new-${index}`,
         id: spouse.id,
-        name: spouse.name.trim(),
+        name: normalizePersonName(spouse.name),
         label: spouse.id
           ? fullName(data.persons.find(p => p.id === spouse.id))
-          : spouse.name.trim(),
+          : normalizePersonName(spouse.name),
         married: spouse.married,
       }))
       .filter(item =>
@@ -230,7 +230,7 @@ export default function LinkParentsPage() {
       namedChildren
         .filter(child => otherOf(child) === key)
         .map(({ name, sex, birth_date }) => ({
-          name: name.trim(),
+          name: normalizePersonName(name),
           sex,
           birth_date,
         }));
@@ -240,7 +240,7 @@ export default function LinkParentsPage() {
         const addedSpouse = added.find(item =>
           choice.id
             ? item.id === choice.id
-            : !item.id && item.name.trim() === choice.name
+            : !item.id && normalizePersonName(item.name) === choice.name
         );
 
         return {
@@ -311,7 +311,7 @@ export default function LinkParentsPage() {
           p_father: index === 0 && !parentsAlreadySet ? father || hasFather || null : null,
           p_mother: index === 0 && !parentsAlreadySet ? mother || hasMother || null : null,
           p_spouse: call.spouse || null,
-          p_spouse_name: call.spouse ? null : call.name || null,
+          p_spouse_name: call.spouse ? null : normalizePersonName(call.name) || null,
           p_children: call.children,
         });
 
@@ -329,7 +329,7 @@ export default function LinkParentsPage() {
             {
               p_person: id,
               p_spouse: call.spouse || null,
-              p_spouse_name: call.spouse ? null : call.name,
+              p_spouse_name: call.spouse ? null : normalizePersonName(call.name),
               p_date: call.married,
             }
           );
