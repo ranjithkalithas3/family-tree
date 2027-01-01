@@ -65,7 +65,7 @@ export default function Language() {
           // when the whole node is exactly one label. This covers list headings
           // with counts, dynamic relationship labels and optional field hints.
           Object.keys(UI).sort((a, b) => b.length - a.length).forEach(key => {
-            const safe = key.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\          next = next.replace(/[A-Za-z]+/g, w => names.has(w) ? toTamil(w) : UI[w] ?? w);');
+            const safe = key.split('').map(ch => '.*+?^${}()|[]\\'.includes(ch) ? '\\' + ch : ch).join('');
             next = next.replace(new RegExp('(?<![A-Za-z])' + safe + '(?![A-Za-z])', 'gi'), UI[key]);
           });
           next = next.replace(/[A-Za-z]+/g, w => names.has(w) ? toTamil(w) : UI[w] ?? UI[Object.keys(UI).find(k => k.toLowerCase() === w.toLowerCase()) ?? ''] ?? w);
