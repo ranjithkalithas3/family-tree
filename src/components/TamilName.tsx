@@ -53,9 +53,9 @@ export default function TamilName({ person }: { person: Person }) {
 
       setName({
         given_name_ta:
-          data.given_name_ta ?? auto(person.given_name),
+          data.given_name_ta || auto(person.given_name),
         surname_ta:
-          data.surname_ta ?? auto(person.surname),
+          data.surname_ta || auto(person.surname),
       });
     }
 
