@@ -1056,7 +1056,7 @@ ON CONFLICT (user_id) DO UPDATE SET role = 'super_admin';
 -- the complete delete operation are enforced here in one database transaction.
 CREATE TABLE IF NOT EXISTS public.person_delete_audit (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_id UUID NOT NULL REFERENCES auth.users(id),
+  actor_id UUID,
   deleted_person_ids UUID[] NOT NULL,
   deleted_people JSONB NOT NULL,
   deleted_count INTEGER NOT NULL CHECK (deleted_count > 0),
