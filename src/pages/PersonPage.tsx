@@ -24,7 +24,7 @@ function PersonLink({ p }: { p: Person }) {
       <span className={p.sex === 'M' ? 'sex-m' : p.sex === 'F' ? 'sex-f' : ''}>
         {p.sex === 'M' ? '♂' : p.sex === 'F' ? '♀' : '·'}
       </span>
-      {p.given_name} {p.surname}
+      {p.given_name} {p.surname ?? ''}
       {p.birth_date && (
         <span style={{ color: '#94a3b8', fontSize: '0.8rem', marginLeft: 6 }}>
           ({p.birth_date})
@@ -488,7 +488,7 @@ export default function PersonPage() {
 
         <div>
           <h1>
-            {person.given_name} {person.surname}
+            {person.given_name} {person.surname ?? ''}
           </h1>
 
           <div className="sex-tag">
