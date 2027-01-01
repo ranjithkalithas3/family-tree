@@ -72,5 +72,5 @@ function toTamilWord(name: string): string {
 export function toTamil(name: string): string {
   const whole = name.toLowerCase();
   if (saved[whole]) return saved[whole];
-  return name.split(/(\\s+)/).map(part => /^\\s+$/.test(part) ? part : toTamilWord(part)).join('');
+  return name.split(/(\s+)/).map(part => /^\s+$/.test(part) ? part : toTamilWord(part)).join('');
 }
