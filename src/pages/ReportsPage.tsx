@@ -74,7 +74,7 @@ export default function ReportsPage() {
     lines.push('0 HEAD', '1 GEDC', '2 VERS 5.5.1', '2 FORM LINEAGE-LINKED', '1 CHAR UTF-8', '1 SOUR Family Tree App');
     lines.push('1 DATE ' + new Date().toISOString().slice(0, 10).toUpperCase());
     out.persons.forEach(p => {
-      lines.push(`0 @${p.id}@ INDI`, `1 NAME ${p.given_name} /${p.surname}/`, `1 SEX ${p.sex}`);
+      lines.push(`0 @${p.id}@ INDI`, `1 NAME ${p.given_name ?? ''} /${p.surname ?? ''}/`, `1 SEX ${p.sex}`);
       if (p.birth_date || p.birth_place) {
         lines.push('1 BIRT');
         if (p.birth_date) lines.push(`2 DATE ${p.birth_date}`);
