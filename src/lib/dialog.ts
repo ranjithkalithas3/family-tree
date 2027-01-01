@@ -7,6 +7,7 @@ export function ask(text: string, requireWord = '', okLabel = 'OK', cancel = tru
     const input = back.querySelector('input')!;
     const [ok, no] = Array.from(back.querySelectorAll('button'));
     back.querySelector('p')!.textContent = text;
+    back.querySelector('p')!.style.whiteSpace = 'pre-wrap';
     ok.textContent = okLabel;
     if (requireWord) {
       input.placeholder = `Type ${requireWord}`; ok.disabled = true; ok.className = 'btn danger';
