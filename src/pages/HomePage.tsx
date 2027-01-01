@@ -15,8 +15,8 @@ export default function HomePage() {
   useEffect(() => {
     (async () => {
       const [{ count: pc }, { data: fams }, reqs] = await Promise.all([
-        supabase.from('persons').select('*', { count: 'exact', head: true }),
-        supabase.from('families').select('husband_id,wife_id'),
+        supabase.from('public_persons').select('id', { count: 'exact', head: true }),
+        supabase.from('public_families').select('husband_id,wife_id'),
         user ? getMyRequests(user.id) : Promise.resolve([]),
       ]);
       setStats({ persons: pc ?? 0, families: new Set((fams ?? []).filter((x: any) => x.husband_id && x.wife_id).map((x: any) => `${x.husband_id}|${x.wife_id}`)).size });
