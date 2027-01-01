@@ -14,12 +14,17 @@ export default function ListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(searchParams.get('q') ?? '');
   const [only, setOnly] = useState(0);
+  const [connection, setConnection] = useState('all');
   useEffect(() => { loadAllData().then(setData); }, []);
   useEffect(() => { setQ(searchParams.get('q') ?? ''); }, [searchParams]);
   if (!data) return <div>Loading...</div>;
   const gen = generationsOf(data);
   const byId = new Map(data.persons.map(p => [p.id, p]));
-  const match = (t: string) => t.toLowerCase().includes(q.trim().toLowerCase());
+  const normalize = (value: string) => value.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+  const match = (t: string) => normalize(t).replace(/\\s/g, '').includes(normalize(q).replace(/\\s/g, ''));
+  const connectedIds = new Set<string>();
+  data.families.forEach(f => { if (f.husband_id) connectedIds.add(f.husband_id); if (f.wife_id) connectedIds.add(f.wife_id); });
+  data.familyChildren.forEach(link => connectedIds.add(link.child_id));
   const families = kind === 'families';
 
   // one row per couple; records with only one side are not listed
@@ -32,17 +37,17 @@ export default function ListPage() {
   const couples = [...wives].sort((a, b) => gen.get(a[0])! - gen.get(b[0])!)
     .flatMap(([h, list]) => list.map((w, i) => ({ husband: byId.get(h)!, wife: byId.get(w)!, order: list.length > 1 ? `${nth(i + 1)} wife` : '' })))
     .filter(c => match(`${fullName(c.husband)} ${fullName(c.wife)}`));
-  const people = data.persons.filter(p => match(fullName(p)) && (!only || gen.get(p.id)! + 1 === only)).sort((a, b) => gen.get(a.id)! - gen.get(b.id)!);
+  const people = data.persons.filter(p => match(fullName(p)) && (!only || gen.get(p.id)! + 1 === only) && (connection === 'all' || (connection === 'connected' ? connectedIds.has(p.id) : !connectedIds.has(p.id)))).sort((a, b) => gen.get(a.id)! - gen.get(b.id)!);
 
   return (
     <div className="card">
       <h2>{families ? `Families (${couples.length})` : `People (${people.length})`}</h2>
       <input placeholder="Search" value={q} onChange={e => { setQ(e.target.value); setSearchParams(e.target.value ? { q: e.target.value } : {}); }} />
-      {!families && <select value={only} onChange={e => setOnly(+e.target.value)}>
+      {!families && <div className="list-filters"><select aria-label="Filter by generation" value={only} onChange={e => setOnly(+e.target.value)}>
         <option value={0}>All generations</option>
         {[...new Set(gen.values())].sort((a, b) => a - b).map(g => <option key={g} value={g + 1}>Generation {g + 1}</option>)}
-      </select>}
-      {(families ? couples : people).length === 0 && <p>No matches found</p>}
+      </select><select aria-label="Filter connected people" value={connection} onChange={e => setConnection(e.target.value)}><option value="all">All people</option><option value="connected">Connected people</option><option value="unconnected">Unconnected people</option></select></div>}
+      {(families ? couples : people).length === 0 && <p>No people match these filters. Try clearing the search or changing the filters.</p>}
       <div style={{ overflowX: 'auto' }}>
         <table className="list-table">
           <thead><tr>{(families ? ['S.No', 'Husband', 'Wife'] : ['S.No', 'Name', 'Gender', 'Gen']).map(h => <th key={h}>{h}</th>)}</tr></thead>
