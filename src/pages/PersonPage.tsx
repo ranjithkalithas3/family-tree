@@ -15,7 +15,6 @@ import {
   findSpouses,
   findChildren,
   submitChangeRequest,
-  deletePersonDirect,
 } from '../lib/api';
 import type { Person, Family, FamilyChild } from '../lib/types';
 
@@ -320,8 +319,9 @@ export default function PersonPage() {
     }
   }
 
-  const removeButton = (p: Person, what: string) =>
-    canRemove && (
+  const removeButton = (p: Person, what: string) => {
+    const isSpouse = ['wife', 'husband', 'spouse'].includes(what);
+    return canRemove && (
       <>
         <button
           type="button"
@@ -330,17 +330,23 @@ export default function PersonPage() {
           onClick={() => unlink(p, what)}
         >
           🔗 Unlink {what}
-        </button>{' '}
-
-        <button
-          className="btn danger sm"
-          disabled={busy}
-          onClick={() => removeRelative(p, what)}
-        >
-          🗑️ Delete person
         </button>
+        {!isSpouse && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="btn danger sm"
+              disabled={busy}
+              onClick={() => removeRelative(p, what)}
+            >
+              🗑️ Delete person
+            </button>
+          </>
+        )}
       </>
     );
+  };
 
   async function handleDelete() {
     const label = (p: Person) =>
