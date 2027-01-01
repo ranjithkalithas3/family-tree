@@ -15,6 +15,7 @@ export default function ListPage() {
   const [q, setQ] = useState(searchParams.get('q') ?? '');
   const [only, setOnly] = useState(0);
   const [connection, setConnection] = useState('all');
+  const issue = searchParams.get('issue') ?? '';
   useEffect(() => { loadAllData().then(setData); }, []);
   useEffect(() => { setQ(searchParams.get('q') ?? ''); }, [searchParams]);
   if (!data) return <div>Loading...</div>;
@@ -37,11 +38,20 @@ export default function ListPage() {
   const couples = [...wives].sort((a, b) => gen.get(a[0])! - gen.get(b[0])!)
     .flatMap(([h, list]) => list.map((w, i) => ({ husband: byId.get(h)!, wife: byId.get(w)!, order: list.length > 1 ? `${nth(i + 1)} wife` : '' })))
     .filter(c => match(`${fullName(c.husband)} ${fullName(c.wife)}`));
-  const people = data.persons.filter(p => match(fullName(p)) && (!only || gen.get(p.id)! + 1 === only) && (connection === 'all' || (connection === 'connected' ? connectedIds.has(p.id) : !connectedIds.has(p.id)))).sort((a, b) => gen.get(a.id)! - gen.get(b.id)!);
+  const people = data.persons.filter(p => {
+    const qualityMatch = issue === 'missing-surname' ? !p.surname?.trim()
+      : issue === 'unknown-sex' ? !['M', 'F'].includes(p.sex)
+      : issue === 'missing-birth-date' ? !p.birth_date
+      : issue === 'unconnected' ? !connectedIds.has(p.id)
+      : true;
+    return match(fullName(p)) && qualityMatch && (!only || gen.get(p.id)! + 1 === only)
+      && (connection === 'all' || (connection === 'connected' ? connectedIds.has(p.id) : !connectedIds.has(p.id)));
+  }).sort((a, b) => (gen.get(a.id) ?? 0) - (gen.get(b.id) ?? 0));
 
   return (
     <div className="card">
       <h2>{families ? `Families (${couples.length})` : `People (${people.length})`}</h2>
+      {issue && <p>Data quality filter: <strong>{({ 'missing-surname': 'Missing surname', 'unknown-sex': 'Unknown gender', 'missing-birth-date': 'Missing birth date', unconnected: 'Unconnected people' } as Record<string, string>)[issue] ?? 'Unknown filter'}</strong> · <Link to="/list/people">Clear filter</Link></p>}
       <input placeholder="Search" value={q} onChange={e => { setQ(e.target.value); setSearchParams(e.target.value ? { q: e.target.value } : {}); }} />
       {!families && <div className="list-filters"><select aria-label="Filter by generation" value={only} onChange={e => setOnly(+e.target.value)}>
         <option value={0}>All generations</option>
@@ -56,7 +66,7 @@ export default function ListPage() {
               ? couples.map((c, i) => <tr key={c.husband.id + c.wife.id}><td>{i + 1}</td><td>{link(c.husband)}</td>
                   <td>{link(c.wife)}{c.order && <small> ({c.order})</small>}</td></tr>)
               : people.map((p, i) => <tr key={p.id}><td>{i + 1}</td><td>{link(p)}</td>
-                  <td>{p.sex === 'M' ? 'Male' : p.sex === 'F' ? 'Female' : 'Unknown'}</td><td>{gen.get(p.id)! + 1}</td></tr>)}
+                  <td>{p.sex === 'M' ? 'Male' : p.sex === 'F' ? 'Female' : '—'}</td><td>{connectedIds.has(p.id) ? (gen.get(p.id)! + 1) : '—'}</td></tr>)}
           </tbody>
         </table>
       </div>
