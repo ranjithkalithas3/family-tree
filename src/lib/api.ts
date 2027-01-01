@@ -429,6 +429,11 @@ function validatePersonDatePayload(payload: Record<string, any>): string | null 
   return null;
 }
 
+// Normalize only when submitting; never mutate controlled input while the user types.
+export function normalizePersonName(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/\\s+/gu, ' ').trim() : '';
+}
+
 // Submit a change request instead of directly changing data.
 export async function submitChangeRequest(params: {
   operation: 'create' | 'update' | 'delete' | 'claim';
@@ -437,7 +442,11 @@ export async function submitChangeRequest(params: {
   payload: Record<string, any>;
   summary: string;
 }): Promise<{ data: { id: string } | null; error: any }> {
-  const dateValidationError = validatePersonDatePayload(params.payload);
+  const normalizedPayload = { ...params.payload,
+    ...(params.payload.given_name !== undefined ? { given_name: normalizePersonName(params.payload.given_name) } : {}),
+    ...(params.payload.surname !== undefined ? { surname: normalizePersonName(params.payload.surname) } : {}),
+  };
+  const dateValidationError = validatePersonDatePayload(normalizedPayload);
   if (dateValidationError) {
     return { data: null, error: new Error(dateValidationError) };
   }
@@ -455,7 +464,7 @@ export async function submitChangeRequest(params: {
       target_type: params.targetType,
       target_id: params.targetId,
       operation: params.operation,
-      payload: params.payload,
+      payload: normalizedPayload,
       summary: params.summary,
     })
     .select('id')
@@ -551,7 +560,11 @@ export async function updatePersonDirect(
 export async function createPersonDirect(
   person: Partial<Person>
 ): Promise<{ data: Pick<Person, 'id'> | null; error: any }> {
-  const dateValidationError = validatePersonDatePayload(person as Record<string, any>);
+  const normalizedPerson = { ...person,
+    ...(person.given_name !== undefined ? { given_name: normalizePersonName(person.given_name) } : {}),
+    ...(person.surname !== undefined ? { surname: normalizePersonName(person.surname) } : {}),
+  };
+  const dateValidationError = validatePersonDatePayload(normalizedPerson as Record<string, any>);
   if (dateValidationError) return { data: null, error: new Error(dateValidationError) };
 
   // Admins have INSERT permission but intentionally do not have SELECT on
@@ -559,7 +572,7 @@ export async function createPersonDirect(
   const id = crypto.randomUUID();
   const { error } = await supabase
     .from('persons')
-    .insert({ ...person, id });
+    .insert({ ...normalizedPerson, id });
 
   return {
     data: error ? null : { id },
