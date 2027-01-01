@@ -1,4 +1,5 @@
 import PersonSelect, { fullName } from '../components/PersonSelect';
+import { Link } from 'react-router-dom';
 import { familyOf, subset, generationsOf, Row } from '../lib/family';
 import { findParents, findSpouses } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -53,6 +54,15 @@ export default function ReportsPage() {
   const gen = generationsOf(out);
   const sheet: Row[] = exportId ? rows : [...data.persons].sort((a, b) => gen.get(a.id)! - gen.get(b.id)!)
     .map(person => ({ person, relation: '', depth: gen.get(person.id)! }));
+  const connectedIds = new Set<string>();
+  data.families.forEach(f => { if (f.husband_id) connectedIds.add(f.husband_id); if (f.wife_id) connectedIds.add(f.wife_id); });
+  data.familyChildren.forEach(link => connectedIds.add(link.child_id));
+  const quality = [
+    { key: 'missing-surname', label: 'Missing surname', people: data.persons.filter(p => !p.surname?.trim()) },
+    { key: 'unknown-sex', label: 'Unknown gender', people: data.persons.filter(p => !['M', 'F'].includes(p.sex)) },
+    { key: 'missing-birth-date', label: 'Missing birth date', people: data.persons.filter(p => !p.birth_date) },
+    { key: 'unconnected', label: 'Unconnected people', people: data.persons.filter(p => !connectedIds.has(p.id)) },
+  ];
   const namesOf = (list: Person[]) => list.map(x => fullName(x)).join('; ');
   const details = (p: Person) => ({
     spouse: namesOf(findSpouses(p.id, out.families, out.persons).map(x => x.spouse)),
@@ -121,6 +131,16 @@ export default function ReportsPage() {
           </div>
         ))}
         {descendants.length > 100 && <div style={{ color: '#94a3b8', fontStyle: 'italic' }}>... and {descendants.length - 100} more</div>}
+      </div>
+      <div className="card">
+        <h3>Data quality checks</h3>
+        <p>These checks help find incomplete records. Select a count to open the matching people list.</p>
+        {quality.map(item => (
+          <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border, #e2e8f0)' }}>
+            <span>{item.label}</span>
+            <Link to={`/list/people?issue=${item.key}`}>{item.people.length} — View</Link>
+          </div>
+        ))}
       </div>
       <div className="card">
         <h3>Export</h3>
