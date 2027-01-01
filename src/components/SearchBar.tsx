@@ -29,13 +29,13 @@ export default function SearchBar() {
     return () => { active = false; };
   }, [pathname, open]);
   const allResults = useMemo(() => {
-    const normalize = (value: string) => value.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+    const normalize = (value: string) => value.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
     const query = normalize(q);
     if (!query) return [];
-    const compactQuery = query.replace(/\\s/g, '');
+    const compactQuery = query.replace(/\s/g, '');
     return persons.filter(p => !isUnknown(p)).map(p => {
       const name = normalize(`${p.given_name ?? ''} ${p.surname ?? ''}`);
-      const compactName = name.replace(/\\s/g, '');
+      const compactName = name.replace(/\s/g, '');
       let score = -1;
       if (name === query || compactName === compactQuery) score = 100;
       else if (name.startsWith(query) || compactName.startsWith(compactQuery)) score = 80;
