@@ -190,36 +190,18 @@ export default function PersonPage() {
     const label = (x: Person) =>
       `${x.given_name} ${x.surname ?? ''}`.trim();
 
-    const partner = ['wife', 'husband', 'spouse'].includes(what);
-
-    const ids = data!.families
-      .filter(
-        f =>
-          [f.husband_id, f.wife_id].includes(person!.id) &&
-          [f.husband_id, f.wife_id].includes(p.id)
-      )
-      .map(f => f.id);
-
-    const kids = partner
-      ? data!.persons.filter(c =>
-          data!.familyChildren.some(
-            l => l.child_id === c.id && ids.includes(l.family_id)
-          )
-        )
-      : [];
-
-    const all = [p, ...kids];
+    // A spouse relationship must be removed without deleting either person.
+    // The spouse can still be deleted separately from their own profile.
+    if (['wife', 'husband', 'spouse'].includes(what)) {
+      await unlink(p, what);
+      return;
+    }
 
     const text =
-      `Delete ${what} "${label(p)}"?` +
-      (kids.length
-        ? `\n\nThese ${kids.length} children will ALSO be deleted:\n${kids
-            .map(k => '- ' + label(k))
-            .join('\n')}`
-        : '') +
-      '\n\nThis cannot be undone. Type DELETE to confirm:';
+      `Delete only ${what} "${label(p)}"? Their descendants will remain.` +
+      '\n\nType DELETE to confirm:';
 
-    if (!(await ask(text, 'DELETE', 'Delete'))) return;
+    if (!(await ask(text, 'DELETE', 'Delete person'))) return;
 
     setBusy(true);
     setMsg('');
@@ -227,7 +209,7 @@ export default function PersonPage() {
     const { error } = await supabase
       .from('persons')
       .delete()
-      .in('id', all.map(x => x.id));
+      .eq('id', p.id);
 
     setBusy(false);
 
@@ -237,7 +219,7 @@ export default function PersonPage() {
     }
 
     setData(await loadAllData());
-    setMsg(`Deleted: ${all.map(label).join(', ')}`);
+    setMsg(`Deleted: ${label(p)}`);
   }
 
   const editButton = (p: Person) =>
@@ -361,19 +343,55 @@ export default function PersonPage() {
     );
 
   async function handleDelete() {
-    const m =
-      `Delete "${person!.given_name} ${person!.surname}"?\n\n` +
-      `This person is:\n` +
-      `- Spouse of ${spouses.length} partner(s)\n` +
-      `- Parent of ${children.length} child(ren)\n` +
-      `- Child of ${parents.length} parent(s)\n\n` +
-      `Descendants stay in the tree. Type DELETE to confirm:`;
+    const label = (p: Person) =>
+      `${p.given_name} ${p.surname ?? ''}`.trim();
 
-    if (!(await ask(m, 'DELETE', 'Delete'))) return;
+    // Build the descendant list from family-child links. A visited set protects
+    // against malformed cyclic relationships and ensures each person is listed once.
+    const descendants = new Map<string, Person>();
+    const queue = [person!.id];
+
+    while (queue.length) {
+      const parentId = queue.shift()!;
+      const familyIds = data!.families
+        .filter(f => f.husband_id === parentId || f.wife_id === parentId)
+        .map(f => f.id);
+
+      for (const link of data!.familyChildren) {
+        if (!familyIds.includes(link.family_id) || descendants.has(link.child_id) || link.child_id === person!.id) continue;
+        const child = data!.persons.find(p => p.id === link.child_id);
+        if (!child) continue;
+        descendants.set(child.id, child);
+        queue.push(child.id);
+      }
+    }
+
+    const subtree = descendants.size > 0
+      ? window.confirm(
+          `Delete "${label(person!)}" and the entire descendant subtree?\n\n` +
+          `${descendants.size + 1} people will be deleted:\n` +
+          [label(person!), ...Array.from(descendants.values()).map(label)].join('\n') +
+          '\n\nChoose OK to delete the whole subtree. Choose Cancel to delete only this person.'
+        )
+      : false;
+
+    const ids = subtree
+      ? [person!.id, ...Array.from(descendants.keys())]
+      : [person!.id];
+
+    const preview = subtree
+      ? `Delete the person and all ${descendants.size} descendants (${ids.length} people)?`
+      : `Delete only "${label(person!)}"? Any children and descendants will remain as people; only this person's relationships will be removed.`;
+
+    if (!(await ask(preview + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) return;
 
     setBusy(true);
+    setMsg('');
 
-    const { error } = await deletePersonDirect(person!.id);
+    const { error } = await supabase
+      .from('persons')
+      .delete()
+      .in('id', ids);
 
     setBusy(false);
 
