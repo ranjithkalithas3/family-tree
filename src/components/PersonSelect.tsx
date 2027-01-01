@@ -17,8 +17,8 @@ export default function PersonSelect({ data, value, onChange, filter, filterHint
     <div className="picked"><span>{fullName(selected)} <small>{hint(selected)}</small></span>
       <button type="button" className="btn sm secondary" onClick={() => onChange('')}>Change</button></div>
   );
-  const normalize = (value: string) => value.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
-  const compact = (value: string) => normalize(value).replace(/\\s/g, '');
+  const normalize = (value: string) => value.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+  const compact = (value: string) => normalize(value).replace(/\s/g, '');
   const matches = q.trim() ? data.persons
     .filter(p => (!filter || filter(p)) && !/unknown/i.test(p.given_name ?? '') && (normalize(fullName(p)).includes(normalize(q)) || compact(fullName(p)).includes(compact(q))))
     .slice(0, 20) : [];
