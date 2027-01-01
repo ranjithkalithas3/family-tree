@@ -28,19 +28,23 @@ export default function SearchBar() {
       });
     return () => { active = false; };
   }, [pathname, open]);
-  const results = useMemo(() => {
-    const query = q.trim().toLowerCase();
+  const allResults = useMemo(() => {
+    const normalize = (value: string) => value.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+    const query = normalize(q);
     if (!query) return [];
+    const compactQuery = query.replace(/\\s/g, '');
     return persons.filter(p => !isUnknown(p)).map(p => {
-      const name = `${p.given_name} ${p.surname}`.toLowerCase();
+      const name = normalize(`${p.given_name ?? ''} ${p.surname ?? ''}`);
+      const compactName = name.replace(/\\s/g, '');
       let score = -1;
-      if (name === query) score = 100;
-      else if (name.startsWith(query)) score = 80;
-      else if (name.includes(query)) score = 60;
+      if (name === query || compactName === compactQuery) score = 100;
+      else if (name.startsWith(query) || compactName.startsWith(compactQuery)) score = 80;
+      else if (name.includes(query) || compactName.includes(compactQuery)) score = 60;
       else if (name.split(' ').some(w => w.startsWith(query))) score = 40;
       return { p, score };
-    }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 12).map(s => s.p);
+    }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || `${a.p.given_name} ${a.p.surname}`.localeCompare(`${b.p.given_name} ${b.p.surname}`));
   }, [q, persons]);
+  const results = allResults.slice(0, 12);
   const handleSelect = (id: string) => { navigate(`/person/${id}`); setQ(''); setOpen(false); };
   return (
     <div className="header-search">
@@ -66,6 +70,12 @@ export default function SearchBar() {
             </li>
           ))}
         </ul>
+      )}
+      {open && allResults.length > 12 && (
+        <button type="button" className="search-results search-view-all" onMouseDown={e => e.preventDefault()}
+          onClick={() => { navigate(`/list/people?q=${encodeURIComponent(q.trim())}`); setOpen(false); }}>
+          View all {allResults.length} results (showing 12)
+        </button>
       )}
     </div>
   );
