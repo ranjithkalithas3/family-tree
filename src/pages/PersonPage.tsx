@@ -3,7 +3,7 @@ import MarriageDate from '../components/MarriageDate';
 import TamilName from '../components/TamilName';
 import { avatarOf } from '../lib/avatar';
 import { ask } from '../lib/dialog';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -47,6 +47,7 @@ export default function PersonPage() {
   } | null>(null);
 
   const [busy, setBusy] = useState(false);
+  const actionLock = useRef(false);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
 
@@ -186,12 +187,15 @@ export default function PersonPage() {
   const canRemove = !!user && isAdmin;
 
   async function removeRelative(p: Person, what: string) {
+    if (actionLock.current || busy) return;
+    actionLock.current = true;
     const label = (x: Person) =>
       `${x.given_name} ${x.surname ?? ''}`.trim();
 
     // A spouse relationship must be removed without deleting either person.
     // The spouse can still be deleted separately from their own profile.
     if (['wife', 'husband', 'spouse'].includes(what)) {
+      actionLock.current = false;
       await unlink(p, what);
       return;
     }
@@ -232,6 +236,7 @@ export default function PersonPage() {
       .in('id', ids);
 
     setBusy(false);
+    actionLock.current = false;
 
     if (error) {
       setMsg(error.message);
@@ -312,13 +317,15 @@ export default function PersonPage() {
   }
 
   async function unlink(p: Person, what: string) {
+    if (actionLock.current || busy) return;
+    actionLock.current = true;
     if (
       !(await ask(
         `Unlink ${what} "${p.given_name} ${p.surname}"?\n\nOnly the connection is removed. Both people stay in the tree.`,
         '',
         'Unlink'
       ))
-    ) return;
+    ) { actionLock.current = false; return; }
 
     setBusy(true);
     setMsg('');
@@ -332,6 +339,7 @@ export default function PersonPage() {
     );
 
     setBusy(false);
+    actionLock.current = false;
 
     if (error) {
       setMsg(error.message);
@@ -370,6 +378,8 @@ export default function PersonPage() {
   };
 
   async function handleDelete() {
+    if (actionLock.current || busy) return;
+    actionLock.current = true;
     const label = (p: Person) =>
       `${p.given_name} ${p.surname ?? ''}`.trim();
 
@@ -421,6 +431,7 @@ export default function PersonPage() {
       .in('id', ids);
 
     setBusy(false);
+    actionLock.current = false;
 
     if (error) {
       setMsg(error.message);
