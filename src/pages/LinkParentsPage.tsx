@@ -130,6 +130,32 @@ export default function LinkParentsPage() {
   const nameOf = (personId: string) =>
     fullName(data.persons.find(p => p.id === personId));
 
+  // Block spouse links within two relationship steps (parents, children, siblings,
+  // grandparents and grandchildren) before the user reaches the database save.
+  const closeRelativeIds = new Set<string>();
+  const graph = new Map<string, Set<string>>();
+  const connect = (a: string | null, b: string | null) => {
+    if (!a || !b) return;
+    if (!graph.has(a)) graph.set(a, new Set());
+    if (!graph.has(b)) graph.set(b, new Set());
+    graph.get(a)!.add(b); graph.get(b)!.add(a);
+  };
+  data.familyChildren.forEach(link => {
+    const family = data.families.find(item => item.id === link.family_id);
+    if (family) { connect(family.husband_id, link.child_id); connect(family.wife_id, link.child_id); }
+  });
+  const relativesQueue: { id: string; depth: number }[] = [{ id, depth: 0 }];
+  const visitedRelatives = new Set([id]);
+  while (relativesQueue.length) {
+    const current = relativesQueue.shift()!;
+    if (current.depth >= 2) continue;
+    for (const next of graph.get(current.id) ?? []) {
+      if (visitedRelatives.has(next)) continue;
+      visitedRelatives.add(next); closeRelativeIds.add(next);
+      relativesQueue.push({ id: next, depth: current.depth + 1 });
+    }
+  }
+
   const partnersOf = (personId: string) =>
     personId
       ? findSpouses(personId, data.families, data.persons)
@@ -389,9 +415,21 @@ export default function LinkParentsPage() {
             <PersonSelect
               data={data}
               value={spouse.id}
-              onChange={value => setSpouse(index, 'id', value)}
+              onChange={value => {
+                if (value) {
+                  const existing = findSpouses(value, data.families, data.persons);
+                  if (existing.length) {
+                    const candidate = data.persons.find(person => person.id === value);
+                    const linkedNames = existing.map(item => fullName(item.spouse)).join(', ');
+                    if (!window.confirm(`${fullName(candidate)} is already linked as a spouse to ${linkedNames}. Continue and add another spouse/family?`)) return;
+                  }
+                }
+                setSpouse(index, 'id', value);
+              }}
+              filterHint="Only people of a different sex are shown. You, close relatives (within two family links), and people already selected are excluded. If a person already has a spouse, you will be asked to confirm."
               filter={person =>
                 person.id !== id &&
+                !closeRelativeIds.has(person.id) &&
                 (me.sex === 'U' || person.sex !== me.sex) &&
                 !added.some(
                   (item, otherIndex) =>
