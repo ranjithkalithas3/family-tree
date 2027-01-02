@@ -9,7 +9,7 @@ export function ask(text: string, requireWord = '', okLabel = 'OK', cancel = tru
     input.type = 'text';
     input.autocomplete = 'off';
     input.autocapitalize = 'none';
-    input.autocorrect = 'off';
+    input.setAttribute('autocorrect', 'off');
     input.spellcheck = false;
     input.setAttribute('aria-label', requireWord ? `Type ${requireWord} to confirm` : 'Confirmation input');
     back.querySelector('p')!.textContent = text;
