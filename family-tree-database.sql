@@ -957,18 +957,27 @@ BEGIN
   -- Child unlinking remains a separate operation and removes only that child's
   -- membership from the family shared with the profile owner.
   IF NOT spouse_found THEN
-    DELETE FROM public.family_children
-    WHERE child_id = p_other
-      AND family_id IN (
-        SELECT f.id FROM public.families f
-        WHERE p_person IN (f.husband_id, f.wife_id)
-      );
+    -- Remove only the selected child's membership from each family shared
+    -- with the profile owner. Clean up only family rows made empty by this
+    -- specific unlink; never sweep unrelated single-parent family rows.
+    FOR fam IN
+      SELECT f.id
+      FROM public.families f
+      JOIN public.family_children fc ON fc.family_id = f.id
+      WHERE p_person IN (f.husband_id, f.wife_id)
+        AND fc.child_id = p_other
+      FOR UPDATE OF f
+    LOOP
+      DELETE FROM public.family_children
+      WHERE family_id = fam.id AND child_id = p_other;
 
-    DELETE FROM public.families f
-    WHERE (f.husband_id IS NULL OR f.wife_id IS NULL)
-      AND NOT EXISTS (
-        SELECT 1 FROM public.family_children fc WHERE fc.family_id = f.id
-      );
+      DELETE FROM public.families f
+      WHERE f.id = fam.id
+        AND (f.husband_id IS NULL OR f.wife_id IS NULL)
+        AND NOT EXISTS (
+          SELECT 1 FROM public.family_children fc WHERE fc.family_id = f.id
+        );
+    END LOOP;
   END IF;
 END;
 $$;
