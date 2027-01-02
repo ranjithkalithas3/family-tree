@@ -60,7 +60,7 @@ test('unknown routes safely return to the public tree', async ({ page }) => {
 
 import { parseGedcom } from '../src/gedcom/parser';
 import { toTamil, remember } from '../src/lib/tamil';
-import { normalizePersonName } from '../src/lib/api';
+import { normalizePersonName } from '../src/lib/name';
 
 test('GEDCOM parser reads individuals, dates, places and family links', async () => {
   const parsed = parseGedcom([

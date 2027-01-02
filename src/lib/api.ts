@@ -1,6 +1,8 @@
 
 import { ask, choose } from './dialog';
 import { supabase } from './supabase';
+import { normalizePersonName } from './name';
+export { normalizePersonName } from './name';
 import type {
   Person,
   Family,
@@ -432,11 +434,6 @@ function validatePersonDatePayload(payload: Record<string, any>): string | null 
   if (death && death > todayKey) return 'Death date cannot be in the future.';
   if (birth && death && death < birth) return 'Death date cannot be before birth date.';
   return null;
-}
-
-// Normalize only when submitting; never mutate controlled input while the user types.
-export function normalizePersonName(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
 }
 
 // In-flight request guard shared by all forms to stop duplicate taps.
