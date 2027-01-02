@@ -320,6 +320,18 @@ try {
     assert.equal(childFamilies.data?.length, 2, 'Child must have one family-child link for each single-parent family');
     assert.ok(!(families ?? []).some(f => f.husband_id === father && f.wife_id === mother), 'Couple relationship must be removed');
   });
+  await test('Admin manual Tamil names retain internal spaces after save', async () => {
+    const person = await insertPerson({ name: 'TamilSpacing-' + tag, sex: 'U' });
+    const { error } = await adminUser.rpc('set_tamil_name', {
+      p_id: person, p_given: 'தமிழ் பெயர்', p_surname: 'குடும்ப பெயர்',
+    });
+    assert.ifError(error);
+    const { data, error: readError } = await admin.from('persons')
+      .select('given_name_ta,surname_ta').eq('id', person).single();
+    assert.ifError(readError);
+    assert.equal(data.given_name_ta, 'தமிழ் பெயர்');
+    assert.equal(data.surname_ta, 'குடும்ப பெயர்');
+  });
   await test('Database rejects future birth/death dates but accepts today in India time', async () => {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
