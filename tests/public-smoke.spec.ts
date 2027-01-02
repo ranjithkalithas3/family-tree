@@ -154,3 +154,38 @@ test('mobile navigation remains reachable above the device safe area', async ({ 
 test('person name normalization preserves internal spaces exactly', async () => {
   expect(normalizePersonName('  QA_TEST_ First  Name  ')).toBe('QA_TEST_ First  Name');
 });
+
+test('unconnected filter shows a visible paused-generation notice and preserves selection', async ({ page }) => {
+  const people = [
+    { id: 'p1', given_name: 'Parent', surname: 'One', sex: 'M', is_living: true },
+    { id: 'p2', given_name: 'Parent', surname: 'Two', sex: 'F', is_living: true },
+    { id: 'c1', given_name: 'Child', surname: 'One', sex: 'U', is_living: true },
+    { id: 'u1', given_name: 'Unconnected', surname: 'Person', sex: 'U', is_living: true },
+  ];
+  await page.route('**/rest/v1/public_persons*', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    headers: { 'content-range': '0-3/4' }, body: JSON.stringify(people),
+  }));
+  await page.route('**/rest/v1/public_families*', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    headers: { 'content-range': '0-0/1' },
+    body: JSON.stringify([{ id: 'f1', husband_id: 'p1', wife_id: 'p2', created_at: '2020-01-01T00:00:00Z' }]),
+  }));
+  await page.route('**/rest/v1/public_family_children*', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    headers: { 'content-range': '0-0/1' },
+    body: JSON.stringify([{ family_id: 'f1', child_id: 'c1', child_order: 0, sort_order: 0 }]),
+  }));
+  await page.goto('/#/list/people');
+  const generation = page.getByLabel('Filter by generation');
+  const connection = page.getByLabel('Filter connected people');
+  await expect(generation).toBeVisible();
+  await generation.selectOption('2');
+  await connection.selectOption('unconnected');
+  const notice = page.getByRole('status');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Generation filter paused while showing unconnected people');
+  await expect(notice).toContainText('Your previous selection will be restored');
+  await expect(generation).toHaveValue('2');
+  await expect(page.getByRole('link', { name: 'Unconnected Person' })).toBeVisible();
+});
