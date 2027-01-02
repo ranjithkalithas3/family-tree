@@ -69,8 +69,7 @@ BEGIN
     -- A spouse-only family has no remaining relationship after unlinking.
     DELETE FROM public.families f
     WHERE f.id = fam.id
-      AND f.husband_id IS NULL
-      AND f.wife_id IS NULL
+      AND (f.husband_id IS NULL OR f.wife_id IS NULL)
       AND NOT EXISTS (
         SELECT 1 FROM public.family_children fc WHERE fc.family_id = f.id
       );
