@@ -759,12 +759,14 @@ export async function okToCreate(
       .trim()
       .replace(/\s+/g, ' ');
   const targets = names.map(norm).filter(Boolean);
+  // Spacing/punctuation variants should raise a possible-duplicate warning; users can still choose Add anyway.
+  const compact = (value: string) => value.replace(/\s+/g, '');
 
   const found = (data ?? []).filter((p: any) => {
     const full = norm(`${p.given_name ?? ''} ${p.surname ?? ''}`);
     const given = norm(p.given_name ?? '');
     return targets.some(target =>
-      target === full || (!target.includes(' ') && target === given)
+      target === full || compact(target) === compact(full) || (!target.includes(' ') && target === given)
     );
   });
 
