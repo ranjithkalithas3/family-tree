@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { findParents } from '../lib/api';
+import { findParents, findSpouses } from '../lib/api';
 import type { Person, Family, FamilyChild } from '../lib/types';
 
 export type Data = { persons: Person[]; families: Family[]; familyChildren: FamilyChild[] };
