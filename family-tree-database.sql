@@ -1252,5 +1252,6 @@ DROP TRIGGER IF EXISTS persons_reject_future_dates ON public.persons;
 CREATE TRIGGER persons_reject_future_dates
 BEFORE INSERT OR UPDATE OF birth_date, death_date ON public.persons
 FOR EACH ROW EXECUTE FUNCTION public.reject_future_person_dates();
-REVOKE ALL ON FUNCTION public.person_date_is_future(TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.person_date_is_future(TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.person_date_is_future(TEXT) TO authenticated;
 REVOKE ALL ON FUNCTION public.reject_future_person_dates() FROM PUBLIC, anon, authenticated;
