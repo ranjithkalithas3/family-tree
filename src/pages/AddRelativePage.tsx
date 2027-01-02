@@ -162,6 +162,7 @@ export default function AddRelativePage() {
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
+            style={{ whiteSpace: 'pre' }}
             value={form.given_name}
             onChange={e => set('given_name', e.target.value)}
             required
@@ -173,6 +174,7 @@ export default function AddRelativePage() {
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
+            style={{ whiteSpace: 'pre' }}
             value={form.surname}
             onChange={e => set('surname', e.target.value)}
           />
