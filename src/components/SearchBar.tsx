@@ -69,13 +69,15 @@ export default function SearchBar() {
               </button>
             </li>
           ))}
+          {allResults.length > 12 && (
+            <li>
+              <button type="button" className="search-view-all" onMouseDown={e => e.preventDefault()}
+                onClick={() => { navigate(`/list/people?q=${encodeURIComponent(q.trim())}`); setOpen(false); }}>
+                View all {allResults.length} results (showing 12)
+              </button>
+            </li>
+          )}
         </ul>
-      )}
-      {open && allResults.length > 12 && (
-        <button type="button" className="search-results search-view-all" onMouseDown={e => e.preventDefault()}
-          onClick={() => { navigate(`/list/people?q=${encodeURIComponent(q.trim())}`); setOpen(false); }}>
-          View all {allResults.length} results (showing 12)
-        </button>
       )}
     </div>
   );
