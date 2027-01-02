@@ -23,7 +23,11 @@ export default function SettingsPage() {
   useEffect(() => { load(); }, [role]);
 
   async function setRole(u: UserRow, newRole: 'admin' | 'user') {
-    if (!confirm(newRole === 'admin' ? `Make ${u.name} (${u.email}) an admin?` : `Remove admin rights from ${u.name} (${u.email})?`)) return;
+    const tamil = (() => { try { return localStorage.getItem('lang') === 'ta'; } catch { return false; } })();
+    const message = newRole === 'admin'
+      ? tamil ? `${u.name} (${u.email}) அவர்களை நிர்வாகியாக மாற்றவா?` : `Make ${u.name} (${u.email}) an admin?`
+      : tamil ? `${u.name} (${u.email}) அவர்களின் நிர்வாகி உரிமையை நீக்கவா?` : `Remove admin rights from ${u.name} (${u.email})?`;
+    if (!confirm(message)) return;
     setBusy(true); setError('');
     const { error } = await supabase.rpc('set_user_role', { p_user: u.user_id, p_role: newRole });
     setBusy(false);
