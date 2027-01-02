@@ -260,6 +260,19 @@ try {
     const { data, error: readError } = await admin.from('family_children').select('child_id').eq('child_id', ownC);
     assert.ifError(readError); assert.equal(data?.length ?? 0, 0);
   });
+  await test('save_family preserves the first and repeated internal spaces in a newly created spouse name', async () => {
+    const anchor = await insertPerson({ name: 'SpouseSpaceAnchor-' + tag, sex: 'M' });
+    const expectedName = 'QA_TEST_ First  Name ' + tag.toUpperCase();
+    const { error } = await adminUser.rpc('save_family', {
+      p_person: anchor, p_father: null, p_mother: null,
+      p_spouse: null, p_spouse_name: expectedName, p_children: [],
+    });
+    assert.ifError(error);
+    const { data, error: readError } = await admin.from('persons')
+      .select('given_name').eq('given_name', expectedName).single();
+    assert.ifError(readError);
+    assert.equal(data.given_name, expectedName);
+  });
   await test('Normal user can link existing parents through the app save_family RPC', async () => {
     const ownC = await insertPerson({ name: `LinkParents-${tag}`, sex: 'F', userId: users.find(x=>x.role==='normalE').id });
     const { error } = await userE.rpc('save_family', {

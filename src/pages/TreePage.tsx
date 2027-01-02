@@ -73,7 +73,7 @@ export default function TreePage() {
   const actions = (
     <div className="action-row">
       {session && <>
-      {(role === 'admin' || role === 'super_admin') && <Link to="/add-person" className="btn sm">➕ Add person</Link>}
+      {(role === 'admin' || role === 'super_admin') && <Link to="/add-person" state={{ from: rootId ? `/tree/${rootId}` : '/tree' }} className="btn sm">➕ Add person</Link>}
       {ownPersonId ? <Link to="/link-parents" className="btn sm success">👨‍👩‍👧 My family</Link>
         : <Link to="/add-me" className="btn sm success">👤 Add me</Link>}
       </>}
