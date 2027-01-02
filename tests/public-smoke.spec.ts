@@ -156,6 +156,29 @@ test('person name normalization preserves internal spaces exactly', async () => 
 });
 
 test('unconnected filter shows a visible paused-generation notice and preserves selection', async ({ page }) => {
+  const user = {
+    id: 'qa-admin-user',
+    aud: 'authenticated',
+    role: 'authenticated',
+    email: 'qa-admin@example.test',
+    app_metadata: { provider: 'email', providers: ['email'] },
+    user_metadata: {},
+    created_at: '2026-01-01T00:00:00.000Z',
+  };
+  const session = {
+    access_token: 'qa-access-token',
+    token_type: 'bearer',
+    expires_in: 3600,
+    refresh_token: 'qa-refresh-token',
+    user,
+  };
+  await page.route('**/auth/v1/token?grant_type=password', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify(session),
+  }));
+  await page.route('**/rest/v1/user_roles*', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    headers: { 'content-range': '0-0/1' }, body: JSON.stringify([{ role: 'admin' }]),
+  }));
   const people = [
     { id: 'p1', given_name: 'Parent', surname: 'One', sex: 'M', is_living: true },
     { id: 'p2', given_name: 'Parent', surname: 'Two', sex: 'F', is_living: true },
@@ -176,6 +199,11 @@ test('unconnected filter shows a visible paused-generation notice and preserves 
     headers: { 'content-range': '0-0/1' },
     body: JSON.stringify([{ family_id: 'f1', child_id: 'c1', child_order: 0, sort_order: 0 }]),
   }));
+  await page.goto('/#/login');
+  await page.getByLabel('Email').fill('qa-admin@example.test');
+  await page.locator('input[type="password"]').fill('test-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/#\/home$/);
   await page.goto('/#/list/people');
   const generation = page.getByLabel('Filter by generation');
   const connection = page.getByLabel('Filter connected people');
