@@ -324,6 +324,18 @@ try {
       assert.equal(rows?.length, 2, `${label} must have one family-child link for each single-parent family`);
     }
     assert.ok(!(families ?? []).some(f => f.husband_id === father && f.wife_id === mother), 'Couple relationship must be removed');
+
+    const spouseOnlyHusband = await insertPerson({ name: 'SpouseOnlyHusband-' + tag, sex: 'M' });
+    const spouseOnlyWife = await insertPerson({ name: 'SpouseOnlyWife-' + tag, sex: 'F' });
+    const spouseOnlyFamily = await insertFamily(spouseOnlyHusband, spouseOnlyWife, []);
+    const spouseOnlyUnlink = await adminUser.rpc('unlink_relative', {
+      p_person: spouseOnlyHusband, p_other: spouseOnlyWife,
+    });
+    assert.ifError(spouseOnlyUnlink.error);
+    const { data: emptyFamilyRows, error: emptyFamilyError } = await admin.from('families')
+      .select('id').eq('id', spouseOnlyFamily);
+    assert.ifError(emptyFamilyError);
+    assert.equal(emptyFamilyRows?.length, 0, 'A spouse-only family row with no children must be removed after unlink');
   });
   await test('Child unlink cleans only the affected family and preserves unrelated single-parent families', async () => {
     const parentA = await insertPerson({ name: 'ChildUnlinkParentA-' + tag, sex: 'M' });
