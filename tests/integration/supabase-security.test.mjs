@@ -298,7 +298,8 @@ try {
     const father = await insertPerson({ name: 'UnlinkFather-' + tag, sex: 'M' });
     const mother = await insertPerson({ name: 'UnlinkMother-' + tag, sex: 'F' });
     const child = await insertPerson({ name: 'UnlinkChild-' + tag, sex: 'U' });
-    await insertFamily(father, mother, [child]);
+    const sibling = await insertPerson({ name: 'UnlinkSibling-' + tag, sex: 'U' });
+    await insertFamily(father, mother, [child, sibling]);
 
     const { error } = await adminUser.rpc('unlink_relative', {
       p_person: father,
@@ -310,14 +311,18 @@ try {
       .select('id,husband_id,wife_id')
       .or(`husband_id.eq.${father},wife_id.eq.${father},husband_id.eq.${mother},wife_id.eq.${mother}`);
     assert.ifError(familyError);
-    const childFamilies = await admin.from('family_children')
-      .select('family_id').eq('child_id', child);
+    const childFamilies = await admin.from('family_children').select('family_id').eq('child_id', child);
+    const siblingFamilies = await admin.from('family_children').select('family_id').eq('child_id', sibling);
     assert.ifError(childFamilies.error);
+    assert.ifError(siblingFamilies.error);
 
-    const linkedParentIds = new Set((families ?? []).flatMap(f => [f.husband_id, f.wife_id]).filter(Boolean));
-    assert.ok(linkedParentIds.has(father), 'Child must remain linked to the profile owner');
-    assert.ok(linkedParentIds.has(mother), 'Child must retain the unlinked spouse as a parent');
-    assert.equal(childFamilies.data?.length, 2, 'Child must have one family-child link for each single-parent family');
+    const familyParents = new Map((families ?? []).map(f => [f.id, [f.husband_id, f.wife_id].filter(Boolean)]));
+    for (const [label, rows] of [['child', childFamilies.data], ['sibling', siblingFamilies.data]]) {
+      const linkedParentIds = new Set((rows ?? []).flatMap(row => familyParents.get(row.family_id) ?? []));
+      assert.ok(linkedParentIds.has(father), `${label} must remain linked to the profile owner`);
+      assert.ok(linkedParentIds.has(mother), `${label} must retain the unlinked spouse as a parent`);
+      assert.equal(rows?.length, 2, `${label} must have one family-child link for each single-parent family`);
+    }
     assert.ok(!(families ?? []).some(f => f.husband_id === father && f.wife_id === mother), 'Couple relationship must be removed');
   });
   await test('Child unlink cleans only the affected family and preserves unrelated single-parent families', async () => {
