@@ -296,10 +296,14 @@ export default function LinkParentsPage() {
     setBusy(true);
     try {
       if (namesToCheck.length && !(await okToCreate(namesToCheck, personId => navigate(`/person/${personId}`)))) {
+        saveLock.current = false;
+        setBusy(false);
         return;
       }
     } catch (e: any) {
       setError(e.message || 'Unable to check names.');
+      saveLock.current = false;
+      setBusy(false);
       return;
     }
 
