@@ -217,7 +217,7 @@ export default function PersonPage() {
     }
     const deletionChoice = descendants.size > 0
       ? await choose(
-          `Choose what to delete for "${label(p)}". The preview includes ${descendants.size + 1} people: ${[label(p), ...Array.from(descendants.values()).map(label)].join(', ')}.`,
+          `Choose what to delete for "${label(p)}". The preview includes ${descendants.size + 1} people: ${[label(p), ...Array.from(descendants.values()).map(label)].join('\n')}`,
           [
             { label: `Delete subtree (${descendants.size + 1} people)`, value: 'subtree' },
             { label: 'Delete only this person', value: 'person' },
@@ -234,7 +234,7 @@ export default function PersonPage() {
     if (!(await ask(text + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) { actionLock.current = false; return; }
 
     setBusy(true);
-    setMsg('');
+    setMsg('Deleting person(s)…');
 
     const { error } = await supabase
       .from('persons')
@@ -411,7 +411,7 @@ export default function PersonPage() {
 
     const deletionChoice = descendants.size > 0
       ? await choose(
-          `Choose what to delete for "${label(person!)}". The preview includes ${descendants.size + 1} people:\\n${[label(person!), ...Array.from(descendants.values()).map(label)].join('\\n')}`,
+          `Choose what to delete for "${label(person!)}". The preview includes ${descendants.size + 1} people:\n${[label(person!), ...Array.from(descendants.values()).map(label)].join('\n')}`,
           [
             { label: `Delete subtree (${descendants.size + 1} people)`, value: 'subtree' },
             { label: 'Delete only this person', value: 'person' },
@@ -432,7 +432,7 @@ export default function PersonPage() {
     if (!(await ask(preview + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) { actionLock.current = false; return; }
 
     setBusy(true);
-    setMsg('');
+    setMsg('Deleting person(s)…');
 
     const { error } = await supabase
       .from('persons')
@@ -491,14 +491,10 @@ export default function PersonPage() {
             {person.given_name} {person.surname ?? ''}
           </h1>
 
-          <div className="sex-tag">
-            {person.sex === 'M'
-              ? 'Male'
-              : person.sex === 'F'
-              ? 'Female'
-              : 'Unknown sex'}
-            {!person.is_living && ' · deceased'}
-          </div>
+          {(person.sex === 'M' || person.sex === 'F' || !person.is_living) && <div className="sex-tag">
+            {person.sex === 'M' ? 'Male' : person.sex === 'F' ? 'Female' : null}
+            {!person.is_living && (person.sex === 'M' || person.sex === 'F' ? ' · deceased' : 'Deceased')}
+          </div>}
         </div>
       </div>
 

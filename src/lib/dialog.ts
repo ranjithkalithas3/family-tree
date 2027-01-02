@@ -8,20 +8,34 @@ export function ask(text: string, requireWord = '', okLabel = 'OK', cancel = tru
     const [ok, no] = Array.from(back.querySelectorAll('button'));
     input.type = 'text';
     input.autocomplete = 'off';
-    input.autocapitalize = 'characters';
+    input.autocapitalize = 'none';
+    input.setAttribute('autocorrect', 'off');
+    input.spellcheck = false;
     input.setAttribute('aria-label', requireWord ? `Type ${requireWord} to confirm` : 'Confirmation input');
     back.querySelector('p')!.textContent = text;
     back.querySelector('p')!.style.whiteSpace = 'pre-wrap';
     ok.textContent = okLabel;
     if (requireWord) {
-      input.placeholder = `Type ${requireWord}`; ok.disabled = true; ok.className = 'btn danger';
-      input.oninput = () => { ok.disabled = input.value.trim().toUpperCase() !== requireWord; };
+      input.placeholder = `Type ${requireWord}`;
+      ok.disabled = true;
+      ok.className = 'btn danger';
+      const syncConfirmation = () => {
+        ok.disabled = input.value.trim().toUpperCase() !== requireWord;
+      };
+      input.addEventListener('input', syncConfirmation);
+      input.addEventListener('change', syncConfirmation);
+      input.addEventListener('keyup', syncConfirmation);
     } else input.remove();
     if (!cancel) no.remove();
     const close = (v: boolean) => { back.remove(); window.removeEventListener('hashchange', leave); resolve(v); };
     const leave = () => close(false);
     window.addEventListener('hashchange', leave);
-    ok.onclick = () => close(true);
+    ok.onclick = () => {
+      // Re-check the live value on click: mobile keyboards can deliver the
+      // final input event immediately before the click handler.
+      if (requireWord && input.value.trim().toUpperCase() !== requireWord) return;
+      close(true);
+    };
     no.onclick = () => close(false);
     input.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !ok.disabled) { event.preventDefault(); close(true); }

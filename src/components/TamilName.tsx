@@ -80,8 +80,8 @@ export default function TamilName({ person }: { person: Person }) {
       'set_tamil_name',
       {
         p_id: person.id,
-        p_given: name.given_name_ta,
-        p_surname: name.surname_ta,
+        p_given: name.given_name_ta.trim(),
+        p_surname: name.surname_ta.trim(),
       }
     );
 
@@ -123,6 +123,10 @@ export default function TamilName({ person }: { person: Person }) {
 
       <input
         value={name.given_name_ta}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        style={{ whiteSpace: 'pre' }}
         readOnly={!canEdit}
         onChange={e =>
           setName(current => ({
@@ -136,6 +140,10 @@ export default function TamilName({ person }: { person: Person }) {
 
       <input
         value={name.surname_ta}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        style={{ whiteSpace: 'pre' }}
         readOnly={!canEdit}
         onChange={e =>
           setName(current => ({

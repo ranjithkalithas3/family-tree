@@ -83,7 +83,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
     if (!svgEl || !gEl || !container) return;
     const svg = d3.select(svgEl);
     const g = d3.select(gEl);
-    const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.15, 4])
+    const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.025, 4])
       .on('zoom', (e) => { g.attr('transform', e.transform); });
     zoomRef.current = zoom;
     svg.call(zoom);
@@ -108,12 +108,15 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
     const g = svgEl?.querySelector('g');
     if (!svgEl || !zoom || !g) return;
     const box = g.getBBox(), rect = svgEl.getBoundingClientRect();
-    // On phones, fitting a large multi-generation tree to the full canvas
-    // can make every name unreadable. Keep a usable minimum zoom and allow panning.
-    const minScale = window.innerWidth <= 720 ? 0.22 : 0.05;
-    const scale = Math.max(minScale, Math.min(1.2, (rect.width - 20) / box.width, (rect.height - 80) / box.height));
-    d3.select(svgEl).transition().duration(300).call(zoom.transform, d3.zoomIdentity
-      .translate(rect.width / 2 - (box.x + box.width / 2) * scale, rect.height / 2 - (box.y + box.height / 2) * scale).scale(scale));
+    // Fit must show the entire tree without clipping. A forced minimum zoom
+    // caused the outer generations to disappear on narrow phone screens.
+    const availableWidth = Math.max(1, rect.width - 40);
+    const availableHeight = Math.max(1, rect.height - 96);
+    const scale = Math.max(0.025, Math.min(1.2, availableWidth / Math.max(1, box.width), availableHeight / Math.max(1, box.height)));
+    const x = rect.width / 2 - (box.x + box.width / 2) * scale;
+    const y = rect.height / 2 - (box.y + box.height / 2) * scale;
+    d3.select(svgEl).interrupt().transition().duration(300)
+      .call(zoom.transform, d3.zoomIdentity.translate(x, y).scale(scale));
   }
 
   function zoomBy(factor: number) {

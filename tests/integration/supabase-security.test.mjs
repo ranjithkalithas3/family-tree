@@ -294,6 +294,129 @@ try {
     const { error } = await adminUser.rpc('approve_change_request', { request_id: reqId });
     assert.ifError(error);
   });
+  await test('Admin spouse unlink preserves both parents linked to every child', async () => {
+    const father = await insertPerson({ name: 'UnlinkFather-' + tag, sex: 'M' });
+    const mother = await insertPerson({ name: 'UnlinkMother-' + tag, sex: 'F' });
+    const child = await insertPerson({ name: 'UnlinkChild-' + tag, sex: 'U' });
+    const sibling = await insertPerson({ name: 'UnlinkSibling-' + tag, sex: 'U' });
+    await insertFamily(father, mother, [child, sibling]);
+
+    const { error } = await adminUser.rpc('unlink_relative', {
+      p_person: father,
+      p_other: mother,
+    });
+    assert.ifError(error);
+
+    const { data: families, error: familyError } = await admin.from('families')
+      .select('id,husband_id,wife_id')
+      .or(`husband_id.eq.${father},wife_id.eq.${father},husband_id.eq.${mother},wife_id.eq.${mother}`);
+    assert.ifError(familyError);
+    const childFamilies = await admin.from('family_children').select('family_id').eq('child_id', child);
+    const siblingFamilies = await admin.from('family_children').select('family_id').eq('child_id', sibling);
+    assert.ifError(childFamilies.error);
+    assert.ifError(siblingFamilies.error);
+
+    const familyParents = new Map((families ?? []).map(f => [f.id, [f.husband_id, f.wife_id].filter(Boolean)]));
+    for (const [label, rows] of [['child', childFamilies.data], ['sibling', siblingFamilies.data]]) {
+      const linkedParentIds = new Set((rows ?? []).flatMap(row => familyParents.get(row.family_id) ?? []));
+      assert.ok(linkedParentIds.has(father), `${label} must remain linked to the profile owner`);
+      assert.ok(linkedParentIds.has(mother), `${label} must retain the unlinked spouse as a parent`);
+      assert.equal(rows?.length, 2, `${label} must have one family-child link for each single-parent family`);
+    }
+    assert.ok(!(families ?? []).some(f => f.husband_id === father && f.wife_id === mother), 'Couple relationship must be removed');
+
+    const spouseOnlyHusband = await insertPerson({ name: 'SpouseOnlyHusband-' + tag, sex: 'M' });
+    const spouseOnlyWife = await insertPerson({ name: 'SpouseOnlyWife-' + tag, sex: 'F' });
+    const spouseOnlyFamily = await insertFamily(spouseOnlyHusband, spouseOnlyWife, []);
+    const spouseOnlyUnlink = await adminUser.rpc('unlink_relative', {
+      p_person: spouseOnlyHusband, p_other: spouseOnlyWife,
+    });
+    assert.ifError(spouseOnlyUnlink.error);
+    const { data: emptyFamilyRows, error: emptyFamilyError } = await admin.from('families')
+      .select('id').eq('id', spouseOnlyFamily);
+    assert.ifError(emptyFamilyError);
+    assert.equal(emptyFamilyRows?.length, 0, 'A spouse-only family row with no children must be removed after unlink');
+  });
+  await test('Child unlink cleans only the affected family and preserves unrelated single-parent families', async () => {
+    const parentA = await insertPerson({ name: 'ChildUnlinkParentA-' + tag, sex: 'M' });
+    const childA = await insertPerson({ name: 'ChildUnlinkChildA-' + tag, sex: 'U' });
+    const siblingA = await insertPerson({ name: 'ChildUnlinkSiblingA-' + tag, sex: 'U' });
+    const familyA = await insertFamily(parentA, null, [childA, siblingA]);
+
+    const parentB = await insertPerson({ name: 'ChildUnlinkParentB-' + tag, sex: 'M' });
+    const childB = await insertPerson({ name: 'ChildUnlinkChildB-' + tag, sex: 'U' });
+    const familyB = await insertFamily(parentB, null, [childB]);
+
+    const unrelatedParent = await insertPerson({ name: 'UnrelatedSingleParent-' + tag, sex: 'F' });
+    const unrelatedFamily = await insertFamily(null, unrelatedParent, []);
+
+    const first = await adminUser.rpc('unlink_relative', { p_person: parentA, p_other: childA });
+    assert.ifError(first.error);
+    const second = await adminUser.rpc('unlink_relative', { p_person: parentB, p_other: childB });
+    assert.ifError(second.error);
+
+    const { data: remainingLinks, error: linksError } = await admin.from('family_children')
+      .select('family_id,child_id').in('child_id', [childA, siblingA, childB]);
+    assert.ifError(linksError);
+    assert.ok(!remainingLinks?.some(row => row.child_id === childA));
+    assert.ok(remainingLinks?.some(row => row.child_id === siblingA && row.family_id === familyA));
+    assert.ok(!remainingLinks?.some(row => row.child_id === childB));
+
+    const { data: remainingFamilies, error: familiesError } = await admin.from('families')
+      .select('id').in('id', [familyA, familyB, unrelatedFamily]);
+    assert.ifError(familiesError);
+    const familyIds = new Set((remainingFamilies ?? []).map(row => row.id));
+    assert.ok(familyIds.has(familyA), 'Family with another child must remain');
+    assert.ok(!familyIds.has(familyB), 'Single-parent family made empty by this unlink should be removed');
+    assert.ok(familyIds.has(unrelatedFamily), 'Unrelated empty single-parent family must not be deleted');
+  });
+  await test('Admin manual Tamil names retain internal spaces after save', async () => {
+    const person = await insertPerson({ name: 'TamilSpacing-' + tag, sex: 'U' });
+    const { error } = await adminUser.rpc('set_tamil_name', {
+      p_id: person, p_given: 'தமிழ் பெயர்', p_surname: 'குடும்ப பெயர்',
+    });
+    assert.ifError(error);
+    const { data, error: readError } = await admin.from('persons')
+      .select('given_name_ta,surname_ta').eq('id', person).single();
+    assert.ifError(readError);
+    assert.equal(data.given_name_ta, 'தமிழ் பெயர்');
+    assert.equal(data.surname_ta, 'குடும்ப பெயர்');
+  });
+  await test('Database rejects future birth/death dates but accepts today in India time', async () => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date()).map(part => [part.type, part.value]));
+    const monthNames = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    const todayDate = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)));
+    const tomorrowDate = new Date(todayDate.getTime() + 86400000);
+    const today = `${todayDate.getUTCDate()} ${monthNames[todayDate.getUTCMonth()]} ${todayDate.getUTCFullYear()}`;
+    const tomorrow = `${tomorrowDate.getUTCDate()} ${monthNames[tomorrowDate.getUTCMonth()]} ${tomorrowDate.getUTCFullYear()}`;
+
+    const { data: todayPerson, error: todayError } = await adminUser.from('persons').insert({
+      given_name: 'BirthToday-' + tag, surname: 'Mock', sex: 'U', birth_date: today, notes: tag,
+    }).select('id').single();
+    assert.ifError(todayError);
+    personIds.add(todayPerson.id);
+
+    const { error: futureBirthError } = await adminUser.from('persons').insert({
+      given_name: 'BirthFuture-' + tag, surname: 'Mock', sex: 'U', birth_date: tomorrow, notes: tag,
+    });
+    assert.ok(futureBirthError, 'Future birth date must be rejected by the database trigger');
+    assert.match(futureBirthError.message, /Birth date cannot be in the future/);
+
+    const parent = await insertPerson({ name: 'FutureDateParent-' + tag, sex: 'M' });
+    const { error: futureChildError } = await adminUser.rpc('save_family', {
+      p_person: parent, p_father: null, p_mother: null, p_spouse: null, p_spouse_name: null,
+      p_children: [{ name: 'FutureDateChild-' + tag, sex: 'U', birth_date: tomorrow }],
+    });
+    assert.ok(futureChildError, 'Future child birth date must be rejected by save_family');
+
+    const { error: futureDeathError } = await adminUser.from('persons').insert({
+      given_name: 'DeathFuture-' + tag, surname: 'Mock', sex: 'U', death_date: tomorrow, notes: tag,
+    });
+    assert.ok(futureDeathError, 'Future death date must be rejected by the database trigger');
+    assert.match(futureDeathError.message, /Death date cannot be in the future/);
+  });
   await test('Normal user cannot bulk-delete people or read deletion audit', async () => {
     const bulkOne = await insertPerson({ name: 'BulkOne-' + tag, sex: 'M' });
     const bulkTwo = await insertPerson({ name: 'BulkTwo-' + tag, sex: 'F' });

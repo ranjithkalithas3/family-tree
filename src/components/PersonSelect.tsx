@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { findParents } from '../lib/api';
+import { findParents, findSpouses } from '../lib/api';
 import type { Person, Family, FamilyChild } from '../lib/types';
 
 export type Data = { persons: Person[]; families: Family[]; familyChildren: FamilyChild[] };
@@ -11,7 +11,12 @@ export default function PersonSelect({ data, value, onChange, filter, filterHint
   const selected = data.persons.find(p => p.id === value);
   const hint = (p: Person) => {
     const father = findParents(p.id, data.families, data.familyChildren, data.persons)[0];
-    return [p.birth_date, father && `child of ${fullName(father)}`].filter(Boolean).join(' · ');
+    const spouses = findSpouses(p.id, data.families, data.persons).map(item => fullName(item.spouse));
+    return [
+      p.birth_date,
+      father && `child of ${fullName(father)}`,
+      spouses.length ? `married to ${spouses.join(', ')}` : 'not currently linked as married',
+    ].filter(Boolean).join(' · ');
   };
   if (selected) return (
     <div className="picked"><span>{fullName(selected)} <small>{hint(selected)}</small></span>

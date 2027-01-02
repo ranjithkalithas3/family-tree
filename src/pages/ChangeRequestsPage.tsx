@@ -28,7 +28,10 @@ export default function ChangeRequestsPage() {
   const [requests, setRequests] = useState<ChangeRequest[]>([]);
   const [busy, setBusy] = useState(false);
 
-  async function refresh() { setRequests(await getPendingRequests()); }
+  async function refresh() {
+    setRequests(await getPendingRequests());
+    window.dispatchEvent(new Event('change-requests-updated'));
+  }
   useEffect(() => { refresh(); }, []);
 
   async function handleApprove(id: string) {

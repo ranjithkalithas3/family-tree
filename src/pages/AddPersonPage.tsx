@@ -2,7 +2,7 @@ import PhotoCrop from '../components/PhotoCrop';
 import { ask, choose } from '../lib/dialog';
 import { uploadPhoto, updatePersonDirect } from '../lib/api';
 import DateInput from '../components/DateInput';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { okToCreate, createPersonDirect, submitChangeRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -12,6 +12,7 @@ export default function AddPersonPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ given_name: '', surname: '', sex: 'U', birth_date: '', birth_place: '', notes: '' });
   const [busy, setBusy] = useState(false);
+  const submitLock = useRef(false);
   const [error, setError] = useState('');
 
   const [photo, setPhoto] = useState<File | null>(null);
@@ -20,38 +21,67 @@ export default function AddPersonPage() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!user) return;
+    if (!user || submitLock.current) return;
     if (!form.given_name.trim()) { setError('Please enter the given name'); return; }
+
+    // Lock before the first asynchronous duplicate lookup. Setting React state
+    // alone leaves a small window in which two rapid mobile taps can both pass.
+    submitLock.current = true;
+    setBusy(true);
+    setError('');
     try {
-      if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
-    } catch (e: any) {
-      setError(e?.message || 'Unable to check for duplicate names.');
-      return;
-    }
-    setBusy(true); setError('');
-    const values = { ...form, sex: form.sex as 'M' | 'F' | 'U', birth_date: form.birth_date || null, birth_place: form.birth_place || null, notes: form.notes || null };
-    if (role === 'admin' || role === 'super_admin') {
-      const { data, error } = await createPersonDirect(values);
-      setBusy(false);
-      if (error || !data) { setError(error?.message ?? 'Failed'); return; }
-      if (photo) {
-        const up = await uploadPhoto(data.id, photo);
-        const saved = up.error ? up : await updatePersonDirect(data.id, { photo_url: up.url });
-        if (saved.error) await ask('Person added, but the photo was not saved. You can add it from Edit.', '', 'OK', false);
+      const allowed = await okToCreate(
+        [`${form.given_name} ${form.surname}`],
+        id => navigate(`/person/${id}`)
+      );
+      if (!allowed) return;
+
+      const values = {
+        ...form,
+        sex: form.sex as 'M' | 'F' | 'U',
+        birth_date: form.birth_date || null,
+        birth_place: form.birth_place || null,
+        notes: form.notes || null,
+      };
+
+      if (role === 'admin' || role === 'super_admin') {
+        const { data, error } = await createPersonDirect(values);
+        if (error || !data) {
+          setError(error?.message ?? 'Failed to create person.');
+          return;
+        }
+        if (photo) {
+          const up = await uploadPhoto(data.id, photo);
+          const saved = up.error ? up : await updatePersonDirect(data.id, { photo_url: up.url });
+          if (saved.error) await ask('Person added, but the photo was not saved. You can add it from Edit.', '', 'OK', false);
+        }
+        const next = await choose(`${form.given_name} has been added. What would you like to do next?`, [
+          { label: 'Add family details', value: 'family' },
+          { label: 'View profile', value: 'profile' },
+        ]);
+        if (next === 'family') navigate(`/family/${data.id}`);
+        else if (next === 'profile') navigate(`/person/${data.id}`);
+        else navigate(-1);
+      } else {
+        const { error } = await submitChangeRequest({
+          operation: 'create',
+          targetType: 'person',
+          targetId: null,
+          payload: values,
+          summary: `Add person: ${form.given_name} ${form.surname}`,
+        });
+        if (error) {
+          setError(error.message);
+          return;
+        }
+        alert('Submitted for admin approval');
+        navigate('/tree');
       }
-      const next = await choose(`${form.given_name} has been added. What would you like to do next?`, [
-        { label: 'Add family details', value: 'family' },
-        { label: 'View profile', value: 'profile' },
-      ]);
-      if (next === 'family') navigate(`/family/${data.id}`);
-      else if (next === 'profile') navigate(`/person/${data.id}`);
-      else navigate(-1);
-    } else {
-      const { error } = await submitChangeRequest({ operation: 'create', targetType: 'person', targetId: null, payload: values, summary: `Add person: ${form.given_name} ${form.surname}` });
+    } catch (error: any) {
+      setError(error?.message || 'Unable to create person. Please try again.');
+    } finally {
+      submitLock.current = false;
       setBusy(false);
-      if (error) { setError(error.message); return; }
-      alert('Submitted for admin approval');
-      navigate('/tree');
     }
   }
 

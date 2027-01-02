@@ -876,20 +876,111 @@ GRANT EXECUTE ON FUNCTION public.create_parent(UUID, TEXT, TEXT) TO authenticate
 NOTIFY pgrst, 'reload schema';
 
 -- ===== unlink =====
--- Removes a husband/wife or child connection without deleting any person (admins only)
+-- Preserve both parents' links to their children when spouses are unlinked.
+-- The couple relationship is removed, but each child remains linked to both
+-- parent records through separate single-parent family rows.
 CREATE OR REPLACE FUNCTION public.unlink_relative(p_person UUID, p_other UUID)
-RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  fam RECORD;
+  child RECORD;
+  removed_is_husband BOOLEAN;
+  new_family UUID;
+  spouse_found BOOLEAN := false;
 BEGIN
-  IF NOT is_admin() THEN RAISE EXCEPTION 'Admins only'; END IF;
-  -- child of this person
-  DELETE FROM family_children WHERE child_id = p_other
-    AND family_id IN (SELECT id FROM families WHERE p_person IN (husband_id, wife_id));
-  -- husband or wife: children stay with the person whose page you are on
-  UPDATE families SET husband_id = NULLIF(husband_id, p_other), wife_id = NULLIF(wife_id, p_other)
-   WHERE (husband_id = p_person AND wife_id = p_other) OR (husband_id = p_other AND wife_id = p_person);
-  DELETE FROM families f WHERE (f.husband_id IS NULL OR f.wife_id IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM family_children c WHERE c.family_id = f.id);
-END $$;
+  IF auth.uid() IS NULL OR NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_person IS NULL OR p_other IS NULL OR p_person = p_other THEN
+    RAISE EXCEPTION 'Invalid people selected';
+  END IF;
+
+  -- Lock and process every matching couple row (legacy data may contain duplicates).
+  FOR fam IN
+    SELECT f.id, f.husband_id, f.wife_id
+    FROM public.families f
+    WHERE (f.husband_id = p_person AND f.wife_id = p_other)
+       OR (f.husband_id = p_other AND f.wife_id = p_person)
+    FOR UPDATE
+  LOOP
+    spouse_found := true;
+    removed_is_husband := fam.husband_id = p_other;
+
+    -- Keep the person whose profile is open attached to the original family.
+    UPDATE public.families
+       SET husband_id = CASE WHEN husband_id = p_other THEN NULL ELSE husband_id END,
+           wife_id = CASE WHEN wife_id = p_other THEN NULL ELSE wife_id END,
+           updated_by = auth.uid()
+     WHERE id = fam.id;
+
+    -- Preserve the removed spouse's parent relationship to every child.
+    FOR child IN
+      SELECT fc.child_id, fc.child_order
+      FROM public.family_children fc
+      WHERE fc.family_id = fam.id
+    LOOP
+      IF NOT EXISTS (
+        SELECT 1
+        FROM public.family_children existing_child
+        JOIN public.families existing_family ON existing_family.id = existing_child.family_id
+        WHERE existing_child.child_id = child.child_id
+          AND (existing_family.husband_id = p_other OR existing_family.wife_id = p_other)
+      ) THEN
+        INSERT INTO public.families(husband_id, wife_id, created_by, updated_by)
+        VALUES (
+          CASE WHEN removed_is_husband THEN p_other ELSE NULL END,
+          CASE WHEN removed_is_husband THEN NULL ELSE p_other END,
+          auth.uid(), auth.uid()
+        )
+        RETURNING id INTO new_family;
+
+        INSERT INTO public.family_children(family_id, child_id, child_order)
+        VALUES (new_family, child.child_id, child.child_order);
+      END IF;
+    END LOOP;
+
+    -- A spouse-only family has no remaining relationship after unlinking.
+    DELETE FROM public.families f
+    WHERE f.id = fam.id
+      AND (f.husband_id IS NULL OR f.wife_id IS NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM public.family_children fc WHERE fc.family_id = f.id
+      );
+  END LOOP;
+
+  -- Child unlinking remains a separate operation and removes only that child's
+  -- membership from the family shared with the profile owner.
+  IF NOT spouse_found THEN
+    -- Remove only the selected child's membership from each family shared
+    -- with the profile owner. Clean up only family rows made empty by this
+    -- specific unlink; never sweep unrelated single-parent family rows.
+    FOR fam IN
+      SELECT f.id
+      FROM public.families f
+      JOIN public.family_children fc ON fc.family_id = f.id
+      WHERE p_person IN (f.husband_id, f.wife_id)
+        AND fc.child_id = p_other
+      FOR UPDATE OF f
+    LOOP
+      DELETE FROM public.family_children
+      WHERE family_id = fam.id AND child_id = p_other;
+
+      DELETE FROM public.families f
+      WHERE f.id = fam.id
+        AND (f.husband_id IS NULL OR f.wife_id IS NULL)
+        AND NOT EXISTS (
+          SELECT 1 FROM public.family_children fc WHERE fc.family_id = f.id
+        );
+    END LOOP;
+  END IF;
+END;
+$$;
+
 REVOKE ALL ON FUNCTION public.unlink_relative(UUID, UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.unlink_relative(UUID, UUID) TO authenticated;
 NOTIFY pgrst, 'reload schema';
@@ -1124,3 +1215,51 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_bulk_delete_people(UUID[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_bulk_delete_people(UUID[]) TO authenticated;
 NOTIFY pgrst, 'reload schema';
+
+
+-- ===== reject future person dates =====
+-- Enforce the India-local future-date rule at the database boundary.
+CREATE OR REPLACE FUNCTION public.person_date_is_future(p_value TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql STABLE SET search_path = '' AS $$
+DECLARE
+  v TEXT := upper(btrim(coalesce(p_value, '')));
+  m TEXT[];
+  parsed_date DATE;
+  month_no INTEGER;
+BEGIN
+  IF v = '' THEN RETURN false; END IF;
+  IF v ~ '^\d{4}-\d{2}-\d{2}$' THEN
+    parsed_date := v::date;
+  ELSIF v ~ '^\d{1,2} (JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) \d{4}$' THEN
+    m := regexp_match(v, '^(\d{1,2}) (JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) (\d{4})$');
+    month_no := CASE m[2] WHEN 'JAN' THEN 1 WHEN 'FEB' THEN 2 WHEN 'MAR' THEN 3 WHEN 'APR' THEN 4 WHEN 'MAY' THEN 5 WHEN 'JUN' THEN 6 WHEN 'JUL' THEN 7 WHEN 'AUG' THEN 8 WHEN 'SEP' THEN 9 WHEN 'OCT' THEN 10 WHEN 'NOV' THEN 11 WHEN 'DEC' THEN 12 END;
+    parsed_date := make_date(m[3]::INTEGER, month_no, m[1]::INTEGER);
+  ELSIF v ~ '^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) \d{4}$' THEN
+    m := regexp_match(v, '^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) (\d{4})$');
+    month_no := CASE m[1] WHEN 'JAN' THEN 1 WHEN 'FEB' THEN 2 WHEN 'MAR' THEN 3 WHEN 'APR' THEN 4 WHEN 'MAY' THEN 5 WHEN 'JUN' THEN 6 WHEN 'JUL' THEN 7 WHEN 'AUG' THEN 8 WHEN 'SEP' THEN 9 WHEN 'OCT' THEN 10 WHEN 'NOV' THEN 11 WHEN 'DEC' THEN 12 END;
+    parsed_date := make_date(m[2]::INTEGER, month_no, 1);
+  ELSIF v ~ '^\d{4}$' THEN
+    parsed_date := make_date(v::INTEGER, 1, 1);
+  ELSE RETURN false;
+  END IF;
+  RETURN parsed_date > (now() AT TIME ZONE 'Asia/Kolkata')::DATE;
+EXCEPTION WHEN others THEN RETURN false;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.reject_future_person_dates()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF public.person_date_is_future(NEW.birth_date) THEN RAISE EXCEPTION 'Birth date cannot be in the future'; END IF;
+  IF public.person_date_is_future(NEW.death_date) THEN RAISE EXCEPTION 'Death date cannot be in the future'; END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS persons_reject_future_dates ON public.persons;
+CREATE TRIGGER persons_reject_future_dates
+BEFORE INSERT OR UPDATE OF birth_date, death_date ON public.persons
+FOR EACH ROW EXECUTE FUNCTION public.reject_future_person_dates();
+REVOKE ALL ON FUNCTION public.person_date_is_future(TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.person_date_is_future(TEXT) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.reject_future_person_dates() FROM PUBLIC, anon, authenticated;

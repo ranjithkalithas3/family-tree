@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { okToCreate, loadAllData, findSpouses, findChildren, normalizePersonName } from '../lib/api';
@@ -44,6 +44,7 @@ export default function LinkParentsPage() {
   const [added, setAdded] = useState<SpouseInput[]>([{ ...emptySpouse }]);
   const [kids, setKids] = useState<ChildInput[]>([{ ...emptyChild }]);
   const [busy, setBusy] = useState(false);
+  const saveLock = useRef(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -206,7 +207,7 @@ export default function LinkParentsPage() {
   };
 
   async function save() {
-    if (busy) return;
+    if (busy || saveLock.current) return;
 
     setError('');
 
@@ -289,16 +290,22 @@ export default function LinkParentsPage() {
       ...namedChildren.map(child => child.name),
     ].filter(Boolean);
 
+    // Lock before the asynchronous duplicate check so rapid taps cannot
+    // launch parallel save_family RPC sequences on mobile.
+    saveLock.current = true;
+    setBusy(true);
     try {
-      if (namesToCheck.length && !(await okToCreate(namesToCheck, id => navigate(`/person/${id}`)))) {
+      if (namesToCheck.length && !(await okToCreate(namesToCheck, personId => navigate(`/person/${personId}`)))) {
+        saveLock.current = false;
+        setBusy(false);
         return;
       }
     } catch (e: any) {
       setError(e.message || 'Unable to check names.');
+      saveLock.current = false;
+      setBusy(false);
       return;
     }
-
-    setBusy(true);
 
     try {
       for (let index = 0; index < calls.length; index++) {
@@ -347,6 +354,7 @@ export default function LinkParentsPage() {
     } catch (e: any) {
       setError(e.message || 'Unable to save family details.');
     } finally {
+      saveLock.current = false;
       setBusy(false);
     }
   }

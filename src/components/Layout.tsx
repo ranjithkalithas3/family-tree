@@ -25,11 +25,11 @@ export default function Layout() {
   const isLoggedIn = !!user;
 
   async function loadCounts() {
-    if (!user) return;
+    if (!user) { setPendingCount(0); setMyPendingCount(0); return; }
     if (canApprove(role)) {
-      const { count } = await supabase.from('change_requests').select('*', { count: 'exact', head: true }).eq('status', 'pending');
-      setPendingCount(count ?? 0);
-    }
+      const { data: pendingRows, error: pendingError } = await supabase.from('change_requests').select('id').eq('status', 'pending');
+      setPendingCount(pendingError ? 0 : (pendingRows ?? []).length);
+    } else setPendingCount(0);
     const { data: mine } = await supabase.from('change_requests').select('id,status')
       .eq('requested_by', user.id).in('status', ['pending', 'declined']);
     let dismissed: string[] = [];
@@ -45,7 +45,9 @@ export default function Layout() {
     const t = setInterval(loadCounts, 30000);
     const refresh = () => { void loadCounts(); };
     window.addEventListener('declined-notifications-updated', refresh);
-    return () => { clearInterval(t); window.removeEventListener('declined-notifications-updated', refresh); };
+    window.addEventListener('change-requests-updated', refresh);
+    window.addEventListener('focus', refresh);
+    return () => { clearInterval(t); window.removeEventListener('declined-notifications-updated', refresh); window.removeEventListener('change-requests-updated', refresh); window.removeEventListener('focus', refresh); };
   }, [location.pathname, role, user?.id]);
 
   async function handleSignOut() { await signOut(); navigate('/login'); }
@@ -57,11 +59,9 @@ export default function Layout() {
         <SearchBar />
         <div className="header-user">
           <Language />
-          {isLoggedIn && canApprove(role) && pendingCount > 0 && (
-            <Link to="/change-requests" className="badge admin" aria-label={`${pendingCount} pending approvals`}>{pendingCount}</Link>
-          )}
+          {isLoggedIn && canApprove(role) && <Link to='/change-requests' className='header-approvals' aria-label={`Open pending approvals: ${pendingCount}`}>Approvals {pendingCount}</Link>}
           {isLoggedIn && myPendingCount > 0 && (
-            <Link to="/home" className="badge" aria-label={`${myPendingCount} of your request notifications`}>{myPendingCount}</Link>
+            <Link to="/home" className="badge" aria-label={`${myPendingCount} of your request notifications`} title="Your request updates">My updates {myPendingCount}</Link>
           )}
           {isLoggedIn ? (
             <>

@@ -1,6 +1,6 @@
 
 import DateInput from '../components/DateInput';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { submitChangeRequest, approveRequest, okToCreate, normalizePersonName } from '../lib/api';
@@ -29,6 +29,7 @@ export default function AddRelativePage() {
   });
 
   const [busy, setBusy] = useState(false);
+  const submitLock = useRef(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -75,83 +76,51 @@ export default function AddRelativePage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitLock.current || busy) return;
 
     const anchorPerson = anchor;
-
-    if (!anchorPerson) {
-      setError('Unable to load the selected person.');
+    if (!anchorPerson) { setError('Unable to load the selected person.'); return; }
+    if (!canAddExtendedRelations && relationship !== 'spouse' && relationship !== 'child') {
+      setError('Normal users can add only spouses and children. Please link existing parents.');
       return;
     }
+    if (!form.given_name.trim()) { setError('Given name is required'); return; }
 
-    if (
-      !canAddExtendedRelations &&
-      relationship !== 'spouse' &&
-      relationship !== 'child'
-    ) {
-      setError(
-        'Normal users can add only spouses and children. Please link existing parents.'
-      );
-      return;
-    }
-
-    try {
-      if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
-    } catch (e: any) { setError(e.message || 'Unable to check for duplicate names.'); return; }
-
+    // Acquire the lock before the asynchronous duplicate-name check.
+    submitLock.current = true;
     setBusy(true);
     setError('');
+    try {
+      if (!(await okToCreate([`${form.given_name} ${form.surname}`], personId => navigate(`/person/${personId}`)))) return;
 
-    const payload = {
-      given_name: normalizePersonName(form.given_name),
-      surname: normalizePersonName(form.surname),
-      sex: form.sex,
-      birth_date: form.birth_date || null,
-      birth_place: form.birth_place || null,
-      relationship: {
-        kind: relationship,
-        anchor_id: anchorId,
-      },
-    };
+      const payload = {
+        given_name: normalizePersonName(form.given_name),
+        surname: normalizePersonName(form.surname),
+        sex: form.sex,
+        birth_date: form.birth_date || null,
+        birth_place: form.birth_place || null,
+        relationship: { kind: relationship, anchor_id: anchorId },
+      };
+      const { data: requestData, error: submitError } = await submitChangeRequest({
+        operation: 'create', targetType: 'person', targetId: null, payload,
+        summary: `Add ${relationship} of ${anchorPerson.given_name} ${anchorPerson.surname}: ${form.given_name} ${form.surname}`,
+      });
+      if (submitError) throw submitError;
 
-    const { data: requestData, error: submitError } = await submitChangeRequest({
-      operation: 'create',
-      targetType: 'person',
-      targetId: null,
-      payload,
-      summary: `Add ${relationship} of ${anchorPerson.given_name} ${anchorPerson.surname}: ${form.given_name} ${form.surname}`,
-    });
+      if (role === 'admin' || role === 'super_admin') {
+        if (!requestData?.id) throw new Error('The request was submitted, but its ID could not be retrieved. Please review it from the admin page.');
+        const { error: approvalError } = await approveRequest(requestData.id);
+        if (approvalError) throw approvalError;
+      }
 
-    if (submitError) {
-      setError(submitError.message);
+      alert(role === 'admin' || role === 'super_admin' ? 'Added successfully' : 'Submitted for admin approval');
+      navigate(`/person/${anchorId}`);
+    } catch (e: any) {
+      setError(e?.message || 'Unable to add this relative. Please try again.');
+    } finally {
+      submitLock.current = false;
       setBusy(false);
-      return;
     }
-
-    if (role === 'admin' || role === 'super_admin') {
-      if (!requestData?.id) {
-        setError('The request was submitted, but its ID could not be retrieved. Please review it from the admin page.');
-        setBusy(false);
-        return;
-      }
-
-      const { error: approvalError } = await approveRequest(requestData.id);
-
-      if (approvalError) {
-        setError(approvalError.message);
-        setBusy(false);
-        return;
-      }
-    }
-
-    setBusy(false);
-
-    alert(
-      role === 'admin' || role === 'super_admin'
-        ? 'Added successfully'
-        : 'Submitted for admin approval'
-    );
-
-    navigate(`/person/${anchorId}`);
   }
 
   return (
