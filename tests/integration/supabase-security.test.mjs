@@ -294,6 +294,32 @@ try {
     const { error } = await adminUser.rpc('approve_change_request', { request_id: reqId });
     assert.ifError(error);
   });
+  await test('Admin spouse unlink preserves both parents linked to every child', async () => {
+    const father = await insertPerson({ name: 'UnlinkFather-' + tag, sex: 'M' });
+    const mother = await insertPerson({ name: 'UnlinkMother-' + tag, sex: 'F' });
+    const child = await insertPerson({ name: 'UnlinkChild-' + tag, sex: 'U' });
+    await insertFamily(father, mother, [child]);
+
+    const { error } = await adminUser.rpc('unlink_relative', {
+      p_person: father,
+      p_other: mother,
+    });
+    assert.ifError(error);
+
+    const { data: families, error: familyError } = await admin.from('families')
+      .select('id,husband_id,wife_id')
+      .or(`husband_id.eq.${father},wife_id.eq.${father},husband_id.eq.${mother},wife_id.eq.${mother}`);
+    assert.ifError(familyError);
+    const childFamilies = await admin.from('family_children')
+      .select('family_id').eq('child_id', child);
+    assert.ifError(childFamilies.error);
+
+    const linkedParentIds = new Set((families ?? []).flatMap(f => [f.husband_id, f.wife_id]).filter(Boolean));
+    assert.ok(linkedParentIds.has(father), 'Child must remain linked to the profile owner');
+    assert.ok(linkedParentIds.has(mother), 'Child must retain the unlinked spouse as a parent');
+    assert.equal(childFamilies.data?.length, 2, 'Child must have one family-child link for each single-parent family');
+    assert.ok(!(families ?? []).some(f => f.husband_id === father && f.wife_id === mother), 'Couple relationship must be removed');
+  });
   await test('Normal user cannot bulk-delete people or read deletion audit', async () => {
     const bulkOne = await insertPerson({ name: 'BulkOne-' + tag, sex: 'M' });
     const bulkTwo = await insertPerson({ name: 'BulkTwo-' + tag, sex: 'F' });
