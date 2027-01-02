@@ -217,7 +217,7 @@ export default function PersonPage() {
     }
     const deletionChoice = descendants.size > 0
       ? await choose(
-          `Choose what to delete for "${label(p)}". The preview includes ${descendants.size + 1} people: ${[label(p), ...Array.from(descendants.values()).map(label)].join(', ')}.`,
+          `Choose what to delete for "${label(p)}". The preview includes ${descendants.size + 1} people: ${[label(p), ...Array.from(descendants.values()).map(label)].join('\n')}`,
           [
             { label: `Delete subtree (${descendants.size + 1} people)`, value: 'subtree' },
             { label: 'Delete only this person', value: 'person' },
