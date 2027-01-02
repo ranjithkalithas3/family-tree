@@ -59,7 +59,7 @@ export default function ListPage() {
       : true;
     const explicitlyShowingIncomplete = showIncomplete || !!issue || connection === 'unconnected';
     const completeForDefaultList = ['M', 'F'].includes(p.sex) && gen.has(p.id) && connectedIds.has(p.id);
-    return match(fullName(p)) && qualityMatch && (!only || gen.get(p.id)! + 1 === only)
+    return match(fullName(p)) && qualityMatch && (!only || (gen.has(p.id) && gen.get(p.id)! + 1 === only))
       && (explicitlyShowingIncomplete || completeForDefaultList)
       && (connection === 'all' || (connection === 'connected' ? connectedIds.has(p.id) : !connectedIds.has(p.id)));
   }).sort((a, b) => (gen.get(a.id) ?? 0) - (gen.get(b.id) ?? 0));
@@ -100,10 +100,10 @@ export default function ListPage() {
         {bulkMessage && <p role="status" className="empty-state">{bulkMessage}</p>}
       </section>}
       {!families && <label className="incomplete-toggle"><input type="checkbox" checked={showIncomplete} onChange={e => setShowIncomplete(e.target.checked)} /> Show incomplete records (unknown gender, missing generation, or no family links)</label>}
-      {!families && <div className="list-filters"><select aria-label="Filter by generation" value={only} onChange={e => setOnly(+e.target.value)}>
+      {!families && <div className="list-filters"><select aria-label="Filter by generation" value={only} disabled={connection === 'unconnected'} onChange={e => setOnly(+e.target.value)}>
         <option value={0}>All generations</option>
         {[...new Set(gen.values())].sort((a, b) => a - b).map(g => <option key={g} value={g + 1}>Generation {g + 1}</option>)}
-      </select><select aria-label="Filter connected people" value={connection} onChange={e => setConnection(e.target.value)}><option value="all">All people</option><option value="connected">Connected people</option><option value="unconnected">Unconnected people</option></select></div>}
+      </select><select aria-label="Filter connected people" value={connection} onChange={e => { const next = e.target.value; setConnection(next); if (next === 'unconnected') setOnly(0); }}><option value="all">All people</option><option value="connected">Connected people</option><option value="unconnected">Unconnected people</option></select></div>}
       {(families ? couples : people).length === 0 && <p className="empty-state">No matching people. Clear the search or adjust the filters.</p>}
       <div style={{ overflowX: 'auto' }}>
         <table className="list-table">
