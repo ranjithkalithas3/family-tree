@@ -262,7 +262,7 @@ try {
   });
   await test('save_family preserves the first and repeated internal spaces in a newly created spouse name', async () => {
     const anchor = await insertPerson({ name: 'SpouseSpaceAnchor-' + tag, sex: 'M' });
-    const expectedName = 'QA_TEST_ First  Name ' + tag;
+    const expectedName = 'QA_TEST_ First  Name ' + tag.toUpperCase();
     const { error } = await adminUser.rpc('save_family', {
       p_person: anchor, p_father: null, p_mother: null,
       p_spouse: null, p_spouse_name: expectedName, p_children: [],
