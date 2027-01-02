@@ -320,6 +320,39 @@ try {
     assert.equal(childFamilies.data?.length, 2, 'Child must have one family-child link for each single-parent family');
     assert.ok(!(families ?? []).some(f => f.husband_id === father && f.wife_id === mother), 'Couple relationship must be removed');
   });
+  await test('Child unlink cleans only the affected family and preserves unrelated single-parent families', async () => {
+    const parentA = await insertPerson({ name: 'ChildUnlinkParentA-' + tag, sex: 'M' });
+    const childA = await insertPerson({ name: 'ChildUnlinkChildA-' + tag, sex: 'U' });
+    const siblingA = await insertPerson({ name: 'ChildUnlinkSiblingA-' + tag, sex: 'U' });
+    const familyA = await insertFamily(parentA, null, [childA, siblingA]);
+
+    const parentB = await insertPerson({ name: 'ChildUnlinkParentB-' + tag, sex: 'M' });
+    const childB = await insertPerson({ name: 'ChildUnlinkChildB-' + tag, sex: 'U' });
+    const familyB = await insertFamily(parentB, null, [childB]);
+
+    const unrelatedParent = await insertPerson({ name: 'UnrelatedSingleParent-' + tag, sex: 'F' });
+    const unrelatedFamily = await insertFamily(null, unrelatedParent, []);
+
+    const first = await adminUser.rpc('unlink_relative', { p_person: parentA, p_other: childA });
+    assert.ifError(first.error);
+    const second = await adminUser.rpc('unlink_relative', { p_person: parentB, p_other: childB });
+    assert.ifError(second.error);
+
+    const { data: remainingLinks, error: linksError } = await admin.from('family_children')
+      .select('family_id,child_id').in('child_id', [childA, siblingA, childB]);
+    assert.ifError(linksError);
+    assert.ok(!remainingLinks?.some(row => row.child_id === childA));
+    assert.ok(remainingLinks?.some(row => row.child_id === siblingA && row.family_id === familyA));
+    assert.ok(!remainingLinks?.some(row => row.child_id === childB));
+
+    const { data: remainingFamilies, error: familiesError } = await admin.from('families')
+      .select('id').in('id', [familyA, familyB, unrelatedFamily]);
+    assert.ifError(familiesError);
+    const familyIds = new Set((remainingFamilies ?? []).map(row => row.id));
+    assert.ok(familyIds.has(familyA), 'Family with another child must remain');
+    assert.ok(!familyIds.has(familyB), 'Single-parent family made empty by this unlink should be removed');
+    assert.ok(familyIds.has(unrelatedFamily), 'Unrelated empty single-parent family must not be deleted');
+  });
   await test('Admin manual Tamil names retain internal spaces after save', async () => {
     const person = await insertPerson({ name: 'TamilSpacing-' + tag, sex: 'U' });
     const { error } = await adminUser.rpc('set_tamil_name', {
