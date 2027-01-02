@@ -320,6 +320,39 @@ try {
     assert.equal(childFamilies.data?.length, 2, 'Child must have one family-child link for each single-parent family');
     assert.ok(!(families ?? []).some(f => f.husband_id === father && f.wife_id === mother), 'Couple relationship must be removed');
   });
+  await test('Database rejects future birth/death dates but accepts today in India time', async () => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date()).map(part => [part.type, part.value]));
+    const monthNames = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    const todayDate = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)));
+    const tomorrowDate = new Date(todayDate.getTime() + 86400000);
+    const today = `${todayDate.getUTCDate()} ${monthNames[todayDate.getUTCMonth()]} ${todayDate.getUTCFullYear()}`;
+    const tomorrow = `${tomorrowDate.getUTCDate()} ${monthNames[tomorrowDate.getUTCMonth()]} ${tomorrowDate.getUTCFullYear()}`;
+
+    const { data: todayPerson, error: todayError } = await fixtureAdmin.from('persons').insert({
+      given_name: 'BirthToday-' + tag, surname: 'Mock', sex: 'U', birth_date: today, notes: tag,
+    }).select('id').single();
+    assert.ifError(todayError);
+    personIds.add(todayPerson.id);
+
+    const { error: futureBirthError } = await fixtureAdmin.from('persons').insert({
+      given_name: 'BirthFuture-' + tag, surname: 'Mock', sex: 'U', birth_date: tomorrow, notes: tag,
+    });
+    assert.ok(futureBirthError, 'Future birth date must be rejected by the database trigger');
+
+    const parent = await insertPerson({ name: 'FutureDateParent-' + tag, sex: 'M' });
+    const { error: futureChildError } = await adminUser.rpc('save_family', {
+      p_person: parent, p_father: null, p_mother: null, p_spouse: null, p_spouse_name: null,
+      p_children: [{ name: 'FutureDateChild-' + tag, sex: 'U', birth_date: tomorrow }],
+    });
+    assert.ok(futureChildError, 'Future child birth date must be rejected by save_family');
+
+    const { error: futureDeathError } = await fixtureAdmin.from('persons').insert({
+      given_name: 'DeathFuture-' + tag, surname: 'Mock', sex: 'U', death_date: tomorrow, notes: tag,
+    });
+    assert.ok(futureDeathError, 'Future death date must be rejected by the database trigger');
+  });
   await test('Normal user cannot bulk-delete people or read deletion audit', async () => {
     const bulkOne = await insertPerson({ name: 'BulkOne-' + tag, sex: 'M' });
     const bulkTwo = await insertPerson({ name: 'BulkTwo-' + tag, sex: 'F' });
