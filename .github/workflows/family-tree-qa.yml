@@ -86,7 +86,7 @@ jobs:
           cp family-tree-database.sql supabase/migrations/20261230000000_family_tree_base.sql
           cp supabase/migrations/20270102064407_admin_bulk_delete_audit_20270102.sql supabase/migrations/20270102000004_admin_bulk_delete_audit.sql
           cp supabase/migrations/20270102064410_unlink_spouse_preserve_parent_links_20270103.sql supabase/migrations/20270102000005_unlink_spouse_preserve_parent_links.sql
-          cp supabase/migrations/20270102000000_reject_future_person_dates.sql supabase/migrations/20270102000006_reject_future_person_dates.sql
+          cp supabase/migrations/20270102070000_reject_future_person_dates.sql supabase/migrations/20270102000006_reject_future_person_dates.sql
           cp tests/sql/00_live_security_function_fixtures.sql supabase/migrations/20261230000001_live_security_function_fixtures.sql
           cp tests/sql/01_public_views.sql supabase/migrations/20261230000002_local_public_views.sql
           python3 - <<'PY'
