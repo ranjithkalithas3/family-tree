@@ -99,9 +99,6 @@ export default function TreePage() {
               focusId={pick.ids[0] ?? null} highlight={familyIds(main, pick.ids)} />
           : <TreeView root={tree} focusId={focus} />}
       </div>
-      {pick.gen > 0 && unconnected.length > 0 && (
-        <p className="card" role="status">The generation filter applies to the family tree only. The unconnected-people list below is separate; your selected generation is preserved.</p>
-      )}
       {unconnected.length > 0 && (
         <section className="card" aria-labelledby="unconnected-people-heading">
           <h2 id="unconnected-people-heading">Unconnected people ({unconnected.length})</h2>

@@ -109,7 +109,11 @@ export default function ListPage() {
         <option value={0}>All generations</option>
         {[...new Set(gen.values())].sort((a, b) => a - b).map(g => <option key={g} value={g + 1}>Generation {g + 1}</option>)}
       </select><select aria-label="Filter connected people" value={connection} onChange={e => setConnection(e.target.value)}><option value="all">All people</option><option value="connected">Connected people</option><option value="unconnected">Unconnected people</option></select></div>}
-      {!families && connection === 'unconnected' && only > 0 && <small className="filter-notice">Generation filter paused while showing unconnected people. Your previous selection will be restored when you switch back.</small>}
+      {!families && connection === 'unconnected' && only > 0 && (
+        <div className="card filter-notice" role="status" aria-live="polite" style={{ color: 'var(--text)', fontSize: '0.92rem', fontWeight: 600 }}>
+          Generation filter paused while showing unconnected people. Your previous selection will be restored when you switch back.
+        </div>
+      )}
       {(families ? couples : people).length === 0 && <p className="empty-state">No matching people. Clear the search or adjust the filters.</p>}
       <div style={{ overflowX: 'auto' }}>
         <table className="list-table">
