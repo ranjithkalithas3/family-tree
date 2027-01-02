@@ -5,6 +5,8 @@ import { getPendingRequests, approveRequest, declineRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import type { ChangeRequest } from '../lib/types';
 
+const isTamil = () => { try { return localStorage.getItem('lang') === 'ta'; } catch { return false; } };
+
 const LABELS: Record<string, string> = { given_name: 'Given name', surname: 'Surname', sex: 'Sex', birth_date: 'Born',
   birth_place: 'Birth place', death_date: 'Died', death_place: 'Death place', notes: 'Notes', photo_url: 'Photo' };
 
@@ -35,7 +37,7 @@ export default function ChangeRequestsPage() {
   useEffect(() => { refresh(); }, []);
 
   async function handleApprove(id: string) {
-    if (!confirm('Approve this request?')) return;
+    if (!confirm(isTamil() ? 'இந்தக் கோரிக்கைக்கு ஒப்புதல் அளிக்கவா?' : 'Approve this request?')) return;
     setBusy(true);
     const { error } = await approveRequest(id);
     setBusy(false);
@@ -44,7 +46,7 @@ export default function ChangeRequestsPage() {
   }
 
   async function handleDecline(id: string) {
-    const reason = prompt('Reason for declining (shown to submitter):');
+    const reason = prompt(isTamil() ? 'நிராகரிப்பதற்கான காரணம் (கோரிக்கை அனுப்பியவருக்குக் காட்டப்படும்):' : 'Reason for declining (shown to submitter):');
     if (!reason) return;
     setBusy(true);
     const { error } = await declineRequest(id, reason);
