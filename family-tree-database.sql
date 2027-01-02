@@ -963,6 +963,12 @@ BEGIN
         SELECT f.id FROM public.families f
         WHERE p_person IN (f.husband_id, f.wife_id)
       );
+
+    DELETE FROM public.families f
+    WHERE (f.husband_id IS NULL OR f.wife_id IS NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM public.family_children fc WHERE fc.family_id = f.id
+      );
   END IF;
 END;
 $$;
