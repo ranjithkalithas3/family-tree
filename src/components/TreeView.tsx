@@ -61,6 +61,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
   const gRef = useRef<SVGGElement>(null);
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(initialCollapsed));
+  const [fitCompacted, setFitCompacted] = useState(false);
 
   const { nodes, links } = useMemo(() => {
     function filterTree(node: TreeNode): TreeNode {
@@ -135,6 +136,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
       collapseBelow(root, 0);
       if (compact.size > collapsed.size) {
         setCollapsed(compact);
+        setFitCompacted(true);
         window.setTimeout(applyFit, 100);
         return;
       }
@@ -162,6 +164,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
         <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
         <button type="button" aria-label="Fit to screen" onClick={fit}>⤢</button>
       </div>
+      {fitCompacted && <p className="tree-fit-note" role="status">For readability, Fit folds deeper branches. Use the + controls on a person to expand them.</p>}
       <div ref={containerRef} className="tree-container">
       <svg ref={svgRef} width="100%" height="100%" style={{ touchAction: 'none' }}>
         <defs>

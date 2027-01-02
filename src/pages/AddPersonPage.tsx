@@ -3,16 +3,13 @@ import { ask, choose } from '../lib/dialog';
 import { uploadPhoto, updatePersonDirect } from '../lib/api';
 import DateInput from '../components/DateInput';
 import { useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { okToCreate, createPersonDirect, submitChangeRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function AddPersonPage() {
   const { user, role } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const requestedReturn = (location.state as { from?: unknown } | null)?.from;
-  const returnTo = typeof requestedReturn === 'string' && requestedReturn.startsWith('/') && !requestedReturn.startsWith('//') ? requestedReturn : '/home';
   const [form, setForm] = useState({ given_name: '', surname: '', sex: 'U', birth_date: '', birth_place: '', notes: '' });
   const [busy, setBusy] = useState(false);
   const submitLock = useRef(false);
@@ -113,7 +110,7 @@ export default function AddPersonPage() {
 
           <div style={{ display: 'flex', gap: 8 }}>
           <button type="submit" className="btn success" disabled={busy}>{busy ? 'Creating...' : 'Add person'}</button>
-          <button type="button" className="btn secondary" onClick={() => navigate(returnTo, { replace: true })}>Cancel</button>
+          <button type="button" className="btn secondary" onClick={() => navigate('/tree')}>Cancel</button>
         </div>
         {error && <div className="error-msg">{error}</div>}
       </form>
