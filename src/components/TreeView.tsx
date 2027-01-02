@@ -83,7 +83,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
     if (!svgEl || !gEl || !container) return;
     const svg = d3.select(svgEl);
     const g = d3.select(gEl);
-    const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.15, 4])
+    const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.025, 4])
       .on('zoom', (e) => { g.attr('transform', e.transform); });
     zoomRef.current = zoom;
     svg.call(zoom);
