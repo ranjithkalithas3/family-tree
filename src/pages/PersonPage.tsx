@@ -432,7 +432,7 @@ export default function PersonPage() {
     if (!(await ask(preview + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) { actionLock.current = false; return; }
 
     setBusy(true);
-    setMsg('');
+    setMsg('Deleting person(s)…');
 
     const { error } = await supabase
       .from('persons')
