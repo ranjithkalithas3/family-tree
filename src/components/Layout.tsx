@@ -45,7 +45,9 @@ export default function Layout() {
     const t = setInterval(loadCounts, 30000);
     const refresh = () => { void loadCounts(); };
     window.addEventListener('declined-notifications-updated', refresh);
-    return () => { clearInterval(t); window.removeEventListener('declined-notifications-updated', refresh); };
+    window.addEventListener('change-requests-updated', refresh);
+    window.addEventListener('focus', refresh);
+    return () => { clearInterval(t); window.removeEventListener('declined-notifications-updated', refresh); window.removeEventListener('change-requests-updated', refresh); window.removeEventListener('focus', refresh); };
   }, [location.pathname, role, user?.id]);
 
   async function handleSignOut() { await signOut(); navigate('/login'); }
