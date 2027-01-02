@@ -834,3 +834,18 @@ button, .btn, .nav-link, input, select, textarea {
   min-width: 110px;
   flex: 1 1 110px;
 }
+
+.header-approvals {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  color: #fff;
+  background: #854d0e;
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: .78rem;
+  font-weight: 700;
+}
+.header-approvals:hover { background: #713f12; color: #fff; }
