@@ -79,6 +79,8 @@ export default function ListPage() {
       if (!await ask('Permanently delete ' + chosen.length + ' selected people? Related family links will be removed.\n\n' + preview + '\n\nAn audit snapshot will be retained.\n\nType DELETE to confirm. This cannot be undone from the app.', 'DELETE', 'Delete selected people')) return;
       setBulkBusy(true); setBulkMessage('');
       try {
+        // Let React paint the in-progress label before starting even a fast RPC.
+        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
         const { data: result, error } = await supabase.rpc('admin_bulk_delete_people', { p_person_ids: chosen.map(p => p.id) });
         if (error) throw error;
         setBulkMessage('Deleted ' + Number(result?.deleted_count ?? chosen.length) + ' people. An audit record was saved.');
