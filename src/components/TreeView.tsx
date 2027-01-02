@@ -103,13 +103,11 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
     return () => { svg.on('.zoom', null); };
   }, [nodes, root.id, focusId]);
 
-  function fit() {
+  function applyFit() {
     const svgEl = svgRef.current, zoom = zoomRef.current;
     const g = svgEl?.querySelector('g');
     if (!svgEl || !zoom || !g) return;
     const box = g.getBBox(), rect = svgEl.getBoundingClientRect();
-    // Fit must show the entire tree without clipping. A forced minimum zoom
-    // caused the outer generations to disappear on narrow phone screens.
     const availableWidth = Math.max(1, rect.width - 40);
     const availableHeight = Math.max(1, rect.height - 96);
     const scale = Math.min(1.2, availableWidth / Math.max(1, box.width), availableHeight / Math.max(1, box.height));
@@ -117,6 +115,31 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
     const y = rect.height / 2 - (box.y + box.height / 2) * scale;
     d3.select(svgEl).interrupt().transition().duration(300)
       .call(zoom.transform, d3.zoomIdentity.translate(x, y).scale(scale));
+  }
+
+  function fit() {
+    const svgEl = svgRef.current;
+    const g = svgEl?.querySelector('g');
+    if (!svgEl || !g) return;
+    const box = g.getBBox(), rect = svgEl.getBoundingClientRect();
+    const scale = Math.min((rect.width - 40) / Math.max(1, box.width), (rect.height - 96) / Math.max(1, box.height));
+    if (scale < 0.18) {
+      const compact = new Set(collapsed);
+      const collapseBelow = (node: TreeNode, depth: number) => {
+        if (depth >= 2 && node.children.length) {
+          compact.add(node.id);
+          return;
+        }
+        node.children.forEach(child => collapseBelow(child, depth + 1));
+      };
+      collapseBelow(root, 0);
+      if (compact.size > collapsed.size) {
+        setCollapsed(compact);
+        window.setTimeout(applyFit, 100);
+        return;
+      }
+    }
+    applyFit();
   }
 
   function zoomBy(factor: number) {

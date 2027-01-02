@@ -411,9 +411,17 @@ export default function PersonPage() {
       }
     }
 
+    const potentialIds = [person!.id, ...Array.from(descendants.keys())];
+    const potentialSpouses = new Map<string, Person>();
+    potentialIds.forEach(id => findSpouses(id, data!.families, data!.persons).forEach(({ spouse }) => {
+      if (!potentialIds.includes(spouse.id)) potentialSpouses.set(spouse.id, spouse);
+    }));
+    const spousePreview = potentialSpouses.size
+      ? `\n\nSpouses whose relationship links will also be removed (the people will remain):\n${Array.from(potentialSpouses.values()).map(label).join('\n')}`
+      : '';
     const deletionChoice = descendants.size > 0
       ? await choose(
-          `Choose what to delete for "${label(person!)}". The preview includes ${descendants.size + 1} people:\n${[label(person!), ...Array.from(descendants.values()).map(label)].join('\n')}`,
+          `Choose what to delete for "${label(person!)}". The preview includes ${descendants.size + 1} people:\n${[label(person!), ...Array.from(descendants.values()).map(label)].join('\n')}${spousePreview}`,
           [
             { label: `Delete subtree (${descendants.size + 1} people)`, value: 'subtree' },
             { label: 'Delete only this person', value: 'person' },
@@ -427,14 +435,27 @@ export default function PersonPage() {
       ? [person!.id, ...Array.from(descendants.keys())]
       : [person!.id];
 
+    const actualSpouses = new Map<string, Person>();
+    ids.forEach(id => findSpouses(id, data!.families, data!.persons).forEach(({ spouse }) => {
+      if (!ids.includes(spouse.id)) actualSpouses.set(spouse.id, spouse);
+    }));
+    const actualSpousePreview = actualSpouses.size
+      ? `\n\nSpouse links also removed; these people remain: ${Array.from(actualSpouses.values()).map(label).join(', ')}`
+      : '';
+    const tamil = (() => { try { return localStorage.getItem('lang') === 'ta'; } catch { return false; } })();
     const preview = subtree
-      ? `Delete the person and all ${descendants.size} descendants (${ids.length} people)?`
-      : `Delete only "${label(person!)}"? Any children and descendants will remain as people; only this person's relationships will be removed.`;
+      ? (tamil ? `இந்த நபரையும் ${descendants.size} வழித்தோன்றல்களையும் (${ids.length} பேர்) நீக்கவா?` : `Delete the person and all ${descendants.size} descendants (${ids.length} people)?`)
+      : (tamil ? `"${label(person!)}" மட்டும் நீக்கவா? குழந்தைகள் மற்றும் வழித்தோன்றல்கள் நபர்களாகத் தொடர்வார்கள்; இந்த நபரின் உறவு இணைப்புகள் மட்டும் நீக்கப்படும்.` : `Delete only "${label(person!)}"? Any children and descendants will remain as people; only this person's relationships will be removed.`);
 
-    if (!(await ask(preview + '\n\nType DELETE to confirm:', 'DELETE', 'Delete'))) { actionLock.current = false; return; }
+    const confirmation = tamil
+      ? preview + actualSpousePreview + '\\n\\nஉறுதிப்படுத்த DELETE எனத் தட்டச்சு செய்யவும்:'
+      : preview + actualSpousePreview + '\\n\\nType DELETE to confirm:';
+    if (!(await ask(confirmation, 'DELETE', tamil ? 'நீக்கு' : 'Delete'))) { actionLock.current = false; return; }
 
     setBusy(true);
-    setMsg('Deleting person(s)…');
+    setMsg(tamil ? 'நபர்(கள்) நீக்கப்படுகின்றனர்…' : 'Deleting person(s)…');
+    // Let the browser paint the progress state and keep it visible briefly for fast bulk deletes.
+    await new Promise<void>(resolve => window.requestAnimationFrame(() => window.setTimeout(resolve, 300)));
 
     const { error } = await supabase
       .from('persons')
