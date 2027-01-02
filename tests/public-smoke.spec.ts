@@ -200,7 +200,7 @@ test('unconnected filter shows a visible paused-generation notice and preserves 
     body: JSON.stringify([{ family_id: 'f1', child_id: 'c1', child_order: 0, sort_order: 0 }]),
   }));
   await page.goto('/#/login');
-  await page.getByLabel('Email').fill('qa-admin@example.test');
+  await page.locator('form input[inputmode="email"]').fill('qa-admin@example.test');
   await page.locator('input[type="password"]').fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/#\/home$/);
