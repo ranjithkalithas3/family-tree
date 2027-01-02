@@ -83,7 +83,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
     if (!svgEl || !gEl || !container) return;
     const svg = d3.select(svgEl);
     const g = d3.select(gEl);
-    const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.025, 4])
+    const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.001, 4])
       .on('zoom', (e) => { g.attr('transform', e.transform); });
     zoomRef.current = zoom;
     svg.call(zoom);
@@ -112,7 +112,7 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
     // caused the outer generations to disappear on narrow phone screens.
     const availableWidth = Math.max(1, rect.width - 40);
     const availableHeight = Math.max(1, rect.height - 96);
-    const scale = Math.max(0.025, Math.min(1.2, availableWidth / Math.max(1, box.width), availableHeight / Math.max(1, box.height)));
+    const scale = Math.min(1.2, availableWidth / Math.max(1, box.width), availableHeight / Math.max(1, box.height));
     const x = rect.width / 2 - (box.x + box.width / 2) * scale;
     const y = rect.height / 2 - (box.y + box.height / 2) * scale;
     d3.select(svgEl).interrupt().transition().duration(300)
@@ -133,7 +133,13 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
   }
 
   return (
-    <div ref={containerRef} className="tree-container">
+    <div className="tree-view-shell">
+      <div className="tree-controls" role="group" aria-label="Tree zoom controls">
+        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.3)}>+</button>
+        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
+        <button type="button" aria-label="Fit to screen" onClick={fit}>⤢</button>
+      </div>
+      <div ref={containerRef} className="tree-container">
       <svg ref={svgRef} width="100%" height="100%" style={{ touchAction: 'none' }}>
         <defs>
           <linearGradient id="gradMale" x1="0" y1="0" x2="0" y2="1">
@@ -210,12 +216,8 @@ export default function TreeView({ root, focusId, initialCollapsed, highlight = 
           <button className="btn sm secondary" onClick={() => setPicked(null)}>✕</button>
         </div>
       )}
-      <div className="tree-controls">
-        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.3)}>+</button>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
-        <button type="button" aria-label="Fit to screen" onClick={fit}>⤢</button>
-      </div>
       <div className="tree-hint">Pinch or scroll to zoom · Drag to pan · Tap a person · + / − expands branches</div>
+      </div>
     </div>
   );
 }
