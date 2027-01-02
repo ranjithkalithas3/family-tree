@@ -342,16 +342,17 @@ try {
     const today = `${todayDate.getUTCDate()} ${monthNames[todayDate.getUTCMonth()]} ${todayDate.getUTCFullYear()}`;
     const tomorrow = `${tomorrowDate.getUTCDate()} ${monthNames[tomorrowDate.getUTCMonth()]} ${tomorrowDate.getUTCFullYear()}`;
 
-    const { data: todayPerson, error: todayError } = await fixtureAdmin.from('persons').insert({
+    const { data: todayPerson, error: todayError } = await adminUser.from('persons').insert({
       given_name: 'BirthToday-' + tag, surname: 'Mock', sex: 'U', birth_date: today, notes: tag,
     }).select('id').single();
     assert.ifError(todayError);
     personIds.add(todayPerson.id);
 
-    const { error: futureBirthError } = await fixtureAdmin.from('persons').insert({
+    const { error: futureBirthError } = await adminUser.from('persons').insert({
       given_name: 'BirthFuture-' + tag, surname: 'Mock', sex: 'U', birth_date: tomorrow, notes: tag,
     });
     assert.ok(futureBirthError, 'Future birth date must be rejected by the database trigger');
+    assert.match(futureBirthError.message, /Birth date cannot be in the future/);
 
     const parent = await insertPerson({ name: 'FutureDateParent-' + tag, sex: 'M' });
     const { error: futureChildError } = await adminUser.rpc('save_family', {
@@ -360,10 +361,11 @@ try {
     });
     assert.ok(futureChildError, 'Future child birth date must be rejected by save_family');
 
-    const { error: futureDeathError } = await fixtureAdmin.from('persons').insert({
+    const { error: futureDeathError } = await adminUser.from('persons').insert({
       given_name: 'DeathFuture-' + tag, surname: 'Mock', sex: 'U', death_date: tomorrow, notes: tag,
     });
     assert.ok(futureDeathError, 'Future death date must be rejected by the database trigger');
+    assert.match(futureDeathError.message, /Death date cannot be in the future/);
   });
   await test('Normal user cannot bulk-delete people or read deletion audit', async () => {
     const bulkOne = await insertPerson({ name: 'BulkOne-' + tag, sex: 'M' });
