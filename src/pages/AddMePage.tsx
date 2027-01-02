@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { loadAllData, submitChangeRequest, approveRequest, okToCreate } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -23,6 +23,7 @@ export default function AddMePage() {
     birth_place: '',
   });
   const [busy, setBusy] = useState(false);
+  const submitLock = useRef(false);
   const [error, setError] = useState('');
 
   const set = (k: keyof typeof form, v: string) =>
@@ -114,47 +115,59 @@ export default function AddMePage() {
   }
 
   async function claim() {
+    if (submitLock.current || busy) return;
     const person = data!.persons.find(p => p.id === existing);
-
     if (!person || !claimableIds.has(existing)) {
       setError('Please select an available person from the list.');
       return;
     }
+    if (!confirm(`Request to link your account to ${fullName(person)}?`)) return;
 
-    if (!confirm(`Request to link your account to ${fullName(person)}?`)) {
-      return;
+    submitLock.current = true;
+    setBusy(true);
+    try {
+      await submitRequest({
+        operation: 'claim', targetId: existing, payload: {},
+        summary: `Request to claim ${fullName(person)}`,
+      });
+    } finally {
+      submitLock.current = false;
     }
-
-    await submitRequest({
-      operation: 'claim',
-      targetId: existing,
-      payload: {},
-      summary: `Request to claim ${fullName(person)}`,
-    });
   }
 
   async function create() {
+    if (submitLock.current || busy) return;
     if (!form.given_name.trim()) {
       setError('Given name is required');
       return;
     }
 
+    // Lock before duplicate lookup so two fast taps cannot create two requests.
+    submitLock.current = true;
+    setBusy(true);
+    setError('');
     try {
       if (!(await okToCreate([`${form.given_name} ${form.surname}`], id => navigate(`/person/${id}`)))) return;
-    } catch (e: any) { setError(e.message || 'Unable to check for duplicate names.'); return; }
-
-    await submitRequest({
-      operation: 'create',
-      targetId: null,
-      payload: {
-        ...form,
-        birth_date: form.birth_date || null,
-        birth_place: form.birth_place || null,
-        is_living: true,
-        link_to_requester: true,
-      },
-      summary: `Add me to the family tree: ${form.given_name} ${form.surname}`,
-    });
+      await submitRequest({
+        operation: 'create',
+        targetId: null,
+        payload: {
+          ...form,
+          given_name: form.given_name,
+          surname: form.surname,
+          birth_date: form.birth_date || null,
+          birth_place: form.birth_place || null,
+          is_living: true,
+          link_to_requester: true,
+        },
+        summary: `Add me to the family tree: ${form.given_name} ${form.surname}`,
+      });
+    } catch (e: any) {
+      setError(e?.message || 'Unable to submit your request. Please try again.');
+    } finally {
+      submitLock.current = false;
+      setBusy(false);
+    }
   }
 
   return (
