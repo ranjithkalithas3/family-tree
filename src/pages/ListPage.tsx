@@ -57,9 +57,12 @@ export default function ListPage() {
       : issue === 'missing-birth-date' ? !p.birth_date
       : issue === 'unconnected' ? !connectedIds.has(p.id)
       : true;
-    const explicitlyShowingIncomplete = showIncomplete || !!issue || connection === 'unconnected';
+    const explicitlyShowingIncomplete = showIncomplete || !!issue || connection === 'unconnected' || !!q.trim();
     const completeForDefaultList = ['M', 'F'].includes(p.sex) && gen.has(p.id) && connectedIds.has(p.id);
-    return match(fullName(p)) && qualityMatch && (!only || (gen.has(p.id) && gen.get(p.id)! + 1 === only))
+    const unknownName = /^unknown/i.test(p.given_name ?? '') || /^unkoown/i.test(p.given_name ?? '');
+    const generationMatches = connection === 'unconnected' || !only || (gen.has(p.id) && gen.get(p.id)! + 1 === only);
+    return match(fullName(p)) && qualityMatch && generationMatches
+      && (!q.trim() || !unknownName)
       && (explicitlyShowingIncomplete || completeForDefaultList)
       && (connection === 'all' || (connection === 'connected' ? connectedIds.has(p.id) : !connectedIds.has(p.id)));
   }).sort((a, b) => (gen.get(a.id) ?? 0) - (gen.get(b.id) ?? 0));
@@ -76,6 +79,8 @@ export default function ListPage() {
       if (!await ask('Permanently delete ' + chosen.length + ' selected people? Related family links will be removed.\n\n' + preview + '\n\nAn audit snapshot will be retained.\n\nType DELETE to confirm. This cannot be undone from the app.', 'DELETE', 'Delete selected people')) return;
       setBulkBusy(true); setBulkMessage('');
       try {
+        // Let React paint the in-progress label before starting even a fast RPC.
+        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
         const { data: result, error } = await supabase.rpc('admin_bulk_delete_people', { p_person_ids: chosen.map(p => p.id) });
         if (error) throw error;
         setBulkMessage('Deleted ' + Number(result?.deleted_count ?? chosen.length) + ' people. An audit record was saved.');
@@ -103,7 +108,8 @@ export default function ListPage() {
       {!families && <div className="list-filters"><select aria-label="Filter by generation" value={only} disabled={connection === 'unconnected'} onChange={e => setOnly(+e.target.value)}>
         <option value={0}>All generations</option>
         {[...new Set(gen.values())].sort((a, b) => a - b).map(g => <option key={g} value={g + 1}>Generation {g + 1}</option>)}
-      </select><select aria-label="Filter connected people" value={connection} onChange={e => { const next = e.target.value; setConnection(next); if (next === 'unconnected') setOnly(0); }}><option value="all">All people</option><option value="connected">Connected people</option><option value="unconnected">Unconnected people</option></select></div>}
+      </select><select aria-label="Filter connected people" value={connection} onChange={e => setConnection(e.target.value)}><option value="all">All people</option><option value="connected">Connected people</option><option value="unconnected">Unconnected people</option></select></div>}
+      {!families && connection === 'unconnected' && only > 0 && <small className="filter-notice">Generation filter paused while showing unconnected people. Your previous selection will be restored when you switch back.</small>}
       {(families ? couples : people).length === 0 && <p className="empty-state">No matching people. Clear the search or adjust the filters.</p>}
       <div style={{ overflowX: 'auto' }}>
         <table className="list-table">

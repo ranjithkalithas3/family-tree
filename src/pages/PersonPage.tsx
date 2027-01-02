@@ -235,6 +235,8 @@ export default function PersonPage() {
 
     setBusy(true);
     setMsg('Deleting person(s)…');
+    // Yield one browser frame so the progress state is visible even when the delete is very fast.
+    await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
 
     const { error } = await supabase
       .from('persons')

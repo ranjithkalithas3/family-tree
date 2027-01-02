@@ -455,6 +455,7 @@ export default function LinkParentsPage() {
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
+                  style={{ whiteSpace: 'pre' }}
                   value={spouse.name}
                   onChange={event =>
                     setSpouse(index, 'name', event.target.value)
@@ -504,6 +505,7 @@ export default function LinkParentsPage() {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
+              style={{ whiteSpace: 'pre' }}
               value={child.name}
               onChange={event =>
                 setKid(index, 'name', event.target.value)

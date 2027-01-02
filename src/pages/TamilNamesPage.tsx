@@ -46,7 +46,7 @@ export default function TamilNamesPage() {
       {words.filter(w => w.includes(q.trim().toLowerCase())).map(w => (
         <div key={w} className="row">
           <strong>{w}</strong>
-          <input value={ta[w] ?? ''} onChange={e => set(w, e.target.value)} />
+          <input style={{ whiteSpace: 'pre' }} value={ta[w] ?? ''} onChange={e => set(w, e.target.value)} />
           {choicesFor(w).map(c => <button type="button" key={c} className="btn sm secondary" onClick={() => set(w, c)}>{c}</button>)}
         </div>
       ))}

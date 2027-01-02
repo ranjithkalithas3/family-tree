@@ -336,8 +336,10 @@ input[type=date] { width: 100%; min-height: 42px; }
   .print-sheet > div { break-inside: avoid; }
 }
 
-.tree-controls { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
-.tree-controls button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--border, #e2e8f0); background: rgba(255,255,255,0.95); font-size: 1.2rem; line-height: 1; cursor: pointer; box-shadow: 0 1px 4px rgba(15,23,42,0.15); }
+.tree-view-shell { width: 100%; min-width: 0; }
+.tree-controls { position: static; display: flex; flex-direction: row; justify-content: flex-end; gap: 8px; margin: 0 0 8px; }
+.tree-controls button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border, #e2e8f0); background: #fff; color: var(--text); font-size: 1.2rem; line-height: 1; cursor: pointer; box-shadow: 0 1px 4px rgba(15,23,42,0.15); }
+.filter-notice { display: block; margin: 6px 0 10px; color: var(--muted); line-height: 1.4; }
 .list-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .list-table th, .list-table td { border: 1px solid #cbd5e1; padding: 6px; text-align: left; }
 .lang-button { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 8px; padding: 4px 8px; font-size: 0.8rem; }
