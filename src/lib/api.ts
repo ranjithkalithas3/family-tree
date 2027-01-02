@@ -774,7 +774,7 @@ export async function okToCreate(
   if (onView) {
     const first = found[0] as { id: string; given_name: string; surname: string | null; birth_date: string | null };
     const choice = await choose(
-      `A person with this exact name already exists:\n${found.slice(0, 5).map((p: any) =>
+      `A person with a matching name already exists (possibly differing only by spacing or punctuation):\n${found.slice(0, 5).map((p: any) =>
         `- ${p.given_name} ${p.surname ?? ''} ${p.birth_date ?? ''}`
       ).join('\n')}\n\nView the existing record, or add another person anyway?`,
       [
@@ -786,7 +786,7 @@ export async function okToCreate(
     return choice === 'add';
   }
   return ask(
-    `A person with this exact name already exists:\n${found.slice(0, 5).map((p: any) =>
+    `A person with a matching name already exists (possibly differing only by spacing or punctuation):\n${found.slice(0, 5).map((p: any) =>
       `- ${p.given_name} ${p.surname ?? ''} ${p.birth_date ?? ''}`
     ).join('\n')}\n\nCreate anyway?`,
     '',
