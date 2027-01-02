@@ -451,6 +451,8 @@ export default function LinkParentsPage() {
               <>
                 <label>Not found? Type the name to create</label>
                 <input
+                  type="text"
+                  inputMode="text"
                   autoComplete="off"
                   autoCapitalize="none"
                   autoCorrect="off"

@@ -60,6 +60,7 @@ test('unknown routes safely return to the public tree', async ({ page }) => {
 
 import { parseGedcom } from '../src/gedcom/parser';
 import { toTamil, remember } from '../src/lib/tamil';
+import { normalizePersonName } from '../src/lib/api';
 
 test('GEDCOM parser reads individuals, dates, places and family links', async () => {
   const parsed = parseGedcom([
@@ -147,4 +148,9 @@ test('mobile navigation remains reachable above the device safe area', async ({ 
   expect(box!.height).toBeGreaterThanOrEqual(44);
   expect(box!.y + box!.height).toBeGreaterThanOrEqual(600);
   await expect(page.locator('.header-search input')).toBeVisible();
+});
+
+
+test('person name normalization preserves internal spaces exactly', async () => {
+  expect(normalizePersonName('  QA_TEST_ First  Name  ')).toBe('QA_TEST_ First  Name');
 });
