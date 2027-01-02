@@ -11,8 +11,8 @@ DECLARE
   fam RECORD;
   child RECORD;
   removed_is_husband BOOLEAN;
-  removed_sex TEXT;
   new_family UUID;
+  spouse_found BOOLEAN := false;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_admin() THEN
     RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501';
@@ -30,11 +30,8 @@ BEGIN
        OR (f.husband_id = p_other AND f.wife_id = p_person)
     FOR UPDATE
   LOOP
+    spouse_found := true;
     removed_is_husband := fam.husband_id = p_other;
-
-    SELECT p.sex INTO removed_sex
-    FROM public.persons p
-    WHERE p.id = p_other;
 
     -- Keep the person whose profile is open attached to the original family.
     UPDATE public.families
@@ -81,7 +78,7 @@ BEGIN
 
   -- Child unlinking remains a separate operation and removes only that child's
   -- membership from the family shared with the profile owner.
-  IF NOT FOUND THEN
+  IF NOT spouse_found THEN
     DELETE FROM public.family_children
     WHERE child_id = p_other
       AND family_id IN (
